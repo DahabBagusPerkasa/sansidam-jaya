@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AdminAccess from "./admin-access";
 import SiteLoader from "./site-loader";
 import "./globals.css";
 
@@ -23,6 +24,7 @@ export default function RootLayout({
       <body>
         <SiteLoader />
         {children}
+        <AdminAccess />
       </body>
     </html>
   );

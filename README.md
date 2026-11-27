@@ -1,36 +1,85 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sansidam Jaya
 
-## Getting Started
+Website Sansidam Jaya berbasis Next.js. Area pengelola saat ini berupa halaman kosong yang hanya dapat dibuka dengan sesi Supabase Auth yang sah.
 
-First, run the development server:
+## Login pengelola
 
-```bash
+Login tersembunyi dibuka dengan menekan **A**, **D**, dan **M** berurutan. Nama dan role diverifikasi di server terhadap tabel `public.user`; Supabase Auth mengirimkan OTP ke email pada baris tersebut. Sesi disimpan dalam cookie `HttpOnly`, dan akses `/admin` maupun `/super-admin` selalu diverifikasi kembali di server.
+
+### Konfigurasi lokal
+
+1. Salin `.env.example` menjadi `.env.local`.
+2. Isi `SUPABASE_ANON_KEY` dan `SUPABASE_SERVICE_ROLE_KEY` dari Supabase Dashboard → Project Settings → API. **Jangan** beri awalan `NEXT_PUBLIC_` pada service-role key dan jangan pernah memasukkannya ke kode browser.
+3. Isi `ADMIN_CHALLENGE_SECRET` dengan secret acak minimal 32 karakter. Contoh membuatnya di Node.js:
+
+   ```powershell
+   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+   ```
+
+4. Pastikan tabel `public.user` mempunyai kolom `nama` (text), `role` (text), dan `email` (text), dengan role tepat `admin` atau `super-admin`. Hindari baris nama/role ganda serta gunakan email dalam huruf kecil.
+5. Jalankan `npm run dev`.
+
+### Pengaturan Supabase yang wajib
+
+- Aktifkan provider **Email** pada Authentication. Jika alamat admin belum ada di Auth, izinkan pendaftaran Email atau buat akun Auth untuk alamat tersebut terlebih dahulu. Akun Auth tanpa baris yang cocok di `public.user` tetap tidak memperoleh akses panel.
+- Atur panjang **Email OTP** menjadi **8 digit** dan masa berlakunya **180 detik**. Aplikasi menolak challenge setelah 3 menit.
+- Atur template email OTP menggunakan `{{ .Token }}` (bukan tautan login). Contoh:
+
+  **Subjek:** `[Sansidam Jaya] Kode verifikasi akses pengelola`
+
+  **Isi:**
+
+  > Halo,
+  >
+  > Kode verifikasi untuk masuk ke area pengelola Sansidam Jaya adalah:
+  >
+  > **{{ .Token }}**
+  >
+  > Kode ini hanya berlaku selama 3 menit dan hanya dapat digunakan satu kali. Jangan berikan kode ini kepada siapa pun. Jika Anda tidak meminta kode ini, abaikan email ini.
+
+- Gunakan SMTP tepercaya untuk pengiriman email produksi. Atur rate limit Auth dan proteksi rate-limit/WAF di hosting sebelum membuka layanan ke publik. Jangan aktifkan CAPTCHA Auth Supabase sebelum token CAPTCHA diintegrasikan ke form login; CAPTCHA yang aktif tanpa token akan membuat permintaan OTP ditolak.
+- SMTP bawaan Supabase hanya dapat mengirim ke alamat anggota organisasi dan memiliki batas kirim rendah. Untuk mengirim ke email admin lain, buka **Authentication → SMTP Settings**, aktifkan Custom SMTP, lalu isi host, port, user, password, sender email, dan sender name dari penyedia email. Pastikan sender/domain diverifikasi dan SPF/DKIM aktif. Jangan masukkan kredensial SMTP ke `.env.local` project ini; simpan di Dashboard Supabase.
+- Jika endpoint menampilkan HTTP 500, buka **Logs → Auth** di Supabase pada waktu percobaan. Untuk pemeriksaan lewat SQL Editor (sumber data **Logs**), gunakan:
+
+  ```sql
+  SELECT
+    timestamp,
+    log_attributes['msg'] AS msg,
+    event_message,
+    log_attributes['status'] AS status,
+    log_attributes['path'] AS path,
+    log_attributes['level'] AS level
+  FROM logs
+  WHERE source = 'auth_logs'
+    AND (
+      toInt32OrZero(log_attributes['status']) = 500
+      OR log_attributes['level'] IN ('error', 'fatal')
+    )
+  ORDER BY timestamp DESC
+  LIMIT 100;
+  ```
+
+  Jika log menyebut `gomail`/SMTP, periksa host, port, kredensial, sender, dan limit penyedia email. Jika log menyebut trigger, constraint, atau SQLSTATE, perbaiki objek database yang disebut sebelum mencoba OTP lagi.
+- Aktifkan RLS pada `public.user`; endpoint aplikasi memakai service-role key yang hanya berada di server, jadi browser tidak perlu kebijakan baca. Contoh penguncian akses tabel:
+
+  ```sql
+  ALTER TABLE public."user" ENABLE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE public."user" FROM PUBLIC, anon, authenticated;
+  GRANT SELECT ON TABLE public."user" TO service_role;
+  ```
+
+- Jangan tambahkan tabel `public.user` ke Realtime/publication. Data email dan daftar admin tidak perlu dikirim ke browser.
+- OTP Supabase dapat membuat identitas Auth ketika email belum pernah login. Hak akses panel tetap dibatasi oleh kecocokan email dan role pada `public.user`; akun Auth saja tidak memberikan akses.
+
+## Menjalankan project
+
+```powershell
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Pemeriksaan:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```powershell
+npm run lint
+npm run build
+```

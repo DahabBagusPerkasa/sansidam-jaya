@@ -1,0 +1,163 @@
+.page {
+  min-height: 100vh;
+  background: #f6f7f5;
+  color: #17251f;
+}
+
+.header {
+  display: flex;
+  min-height: 78px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px max(32px, calc((100% - 1200px) / 2));
+  background: #102c27;
+  color: #fff;
+}
+
+.brand,
+.actions {
+  display: flex;
+  align-items: center;
+}
+
+.brand {
+  gap: 12px;
+}
+
+.brand > span:last-child {
+  display: grid;
+  gap: 2px;
+}
+
+.brand strong {
+  font-size: 15px;
+  letter-spacing: 0.5px;
+}
+
+.brand small {
+  color: #c1d0c8;
+  font-size: 9px;
+  letter-spacing: 1.2px;
+}
+
+.mark {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid #d6ae60;
+  border-radius: 50%;
+  color: #efd28f;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.actions {
+  gap: 16px;
+}
+
+.role {
+  padding: 6px 11px;
+  border: 1px solid rgb(239 210 143 / 35%);
+  border-radius: 999px;
+  color: #efd28f;
+  font-size: 11px;
+}
+
+.actions button {
+  padding: 8px 14px;
+  border: 1px solid rgb(255 255 255 / 35%);
+  border-radius: 6px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.actions button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 9%);
+}
+
+.actions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.content {
+  width: min(1000px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 76px 0;
+}
+
+.eyebrow {
+  color: #987638;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.4px;
+}
+
+.content h1 {
+  margin-top: 10px;
+  color: #17372e;
+  font-size: clamp(32px, 5vw, 48px);
+  letter-spacing: -1.5px;
+  line-height: 1.15;
+}
+
+.content > p {
+  margin-top: 10px;
+  color: #69756e;
+  font-size: 15px;
+}
+
+.emptyState {
+  display: grid;
+  min-height: 250px;
+  align-content: center;
+  justify-items: center;
+  gap: 9px;
+  margin-top: 42px;
+  border: 1px dashed #c9d4cb;
+  border-radius: 14px;
+  background: #fff;
+  color: #758179;
+  text-align: center;
+}
+
+.emptyIcon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 5px;
+  place-items: center;
+  border-radius: 50%;
+  background: #f0f4ef;
+  color: #987638;
+  font-size: 18px;
+}
+
+.emptyState strong {
+  color: #34493e;
+  font-size: 14px;
+}
+
+.emptyState > span:last-child {
+  font-size: 12px;
+}
+
+@media (max-width: 540px) {
+  .header {
+    padding-inline: 18px;
+  }
+
+  .role {
+    display: none;
+  }
+
+  .content {
+    width: calc(100% - 36px);
+    padding-top: 54px;
+  }
+}
