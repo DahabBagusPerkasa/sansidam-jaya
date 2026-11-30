@@ -3,8 +3,8 @@ import {
   ADMIN_CHALLENGE_COOKIE,
   createChallengeToken,
   getSupabaseAuthConfig,
-  lookupAdminByNameAndRole,
-  type AdminRole,
+  lookupAdminCredentialsByName,
+  verifyAdminPassword,
 } from "@/lib/admin-auth";
 import { ADMIN_CHALLENGE_SECONDS } from "@/lib/admin-auth-constants";
 
@@ -88,24 +88,24 @@ export async function POST(request: NextRequest) {
     body === null ||
     !("nama" in body) ||
     typeof body.nama !== "string" ||
-    !("role" in body) ||
-    (body.role !== "admin" && body.role !== "super-admin")
+    !("password" in body) ||
+    typeof body.password !== "string"
   ) {
     return NextResponse.json({ error: "Permintaan tidak valid." }, { status: 400 });
   }
 
   const nama = body.nama.trim();
-  const role = body.role as AdminRole;
-  if (nama.length < 2 || nama.length > 120) {
+  const password = body.password;
+  if (nama.length < 2 || nama.length > 120 || password.length < 1 || password.length > 256) {
     return NextResponse.json({ error: "Permintaan tidak valid." }, { status: 400 });
   }
 
   try {
-    const records = await lookupAdminByNameAndRole(nama, role);
+    const records = await lookupAdminCredentialsByName(nama);
     if (records.length === 0) {
       return clearChallengeCookie(
         NextResponse.json(
-          { error: "Nama dan role tidak cocok dengan data pengelola." },
+          { error: "Nama atau password tidak sesuai." },
           { status: 401 }
         )
       );
@@ -119,8 +119,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const challenge = createChallengeToken(records[0].email, role);
+    const storedPassword = records[0].password;
+    if (
+      typeof storedPassword !== "string" ||
+      storedPassword.length === 0 ||
+      !verifyAdminPassword(password, storedPassword)
+    ) {
+      return clearChallengeCookie(
+        NextResponse.json(
+          { error: "Nama atau password tidak sesuai." },
+          { status: 401 }
+        )
+      );
+    }
+
     const { url, anonKey } = await getSupabaseAuthConfig();
+    const role = records[0].role;
+    const challenge = createChallengeToken(records[0].email, role);
     const otpResponse = await fetch(`${url}/auth/v1/otp`, {
       method: "POST",
       headers: {

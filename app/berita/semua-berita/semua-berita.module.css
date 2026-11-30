@@ -83,7 +83,22 @@
   border-radius: 4px;
   background: rgba(239, 210, 143, 0.13);
   color: #efd28f;
-  font-size: 16px;
+}
+
+.backArrow {
+  display: block;
+  width: 13px;
+  height: 13px;
+  background-color: currentColor;
+  transform: scaleX(-1);
+  mask-image: url("/images/arrow-up-right.png");
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+  -webkit-mask-image: url("/images/arrow-up-right.png");
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
 }
 
 /* HERO TEXT */

@@ -9,7 +9,7 @@ export default function SemuaGaleriPage() {
         <div className={`container ${styles.heroContent}`}>
           <Link href="/#galeri" className={styles.backLink}>
             <span className={styles.backIcon} aria-hidden="true">
-              ←
+              <span className={styles.backArrow} />
             </span>
             <span>Kembali ke Beranda</span>
           </Link>

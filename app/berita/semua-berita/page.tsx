@@ -9,7 +9,7 @@ export default function SemuaBeritaPage() {
         <div className={`container ${styles.heroContent}`}>
           <Link href="/#berita" className={styles.backLink}>
             <span className={styles.backIcon} aria-hidden="true">
-              ←
+              <span className={styles.backArrow} />
             </span>
             <span>Kembali ke Beranda</span>
           </Link>

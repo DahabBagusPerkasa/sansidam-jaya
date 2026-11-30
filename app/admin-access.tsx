@@ -1,28 +1,32 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ADMIN_OTP_LENGTH } from "@/lib/admin-auth-constants";
 import styles from "./admin-access.module.css";
 
 type LoginStep = "identity" | "code";
-type AdminRole = "admin" | "super-admin";
 
 export default function AdminAccess() {
+  const pathname = usePathname();
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState<LoginStep>("identity");
   const [nama, setNama] = useState("");
-  const [role, setRole] = useState<AdminRole>("admin");
-  const [kode, setKode] = useState("");
+  const [password, setPassword] = useState("");
+  const [otpDigits, setOtpDigits] = useState<string[]>(() =>
+    Array(ADMIN_OTP_LENGTH).fill("")
+  );
   const [secondsLeft, setSecondsLeft] = useState(180);
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const nameInput = useRef<HTMLInputElement>(null);
-  const codeInput = useRef<HTMLInputElement>(null);
+  const codeInputs = useRef<Array<HTMLInputElement | null>>([]);
 
   useEffect(() => {
+    if (pathname === "/admin" || pathname === "/super-admin") return;
+
     let progress = 0;
     let lastKeyAt = 0;
 
@@ -60,14 +64,41 @@ export default function AdminAccess() {
       }
     };
 
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+    let active = true;
+    let listening = false;
+    const enableShortcutWhenSignedOut = async () => {
+      try {
+        const response = await fetch("/api/admin-auth/session", {
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          throw new Error(`Session check failed with HTTP ${response.status}.`);
+        }
+
+        const result = (await response.json()) as { authenticated?: unknown };
+        if (typeof result.authenticated !== "boolean") {
+          throw new Error("Session check returned an invalid response.");
+        }
+        if (active && !result.authenticated) {
+          window.addEventListener("keydown", handleKeyDown);
+          listening = true;
+        }
+      } catch (error) {
+        console.error("Could not check session before enabling login shortcut.", error);
+      }
+    };
+
+    void enableShortcutWhenSignedOut();
+    return () => {
+      active = false;
+      if (listening) window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [pathname]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || pathname === "/admin" || pathname === "/super-admin") return;
     if (step === "identity") nameInput.current?.focus();
-    else codeInput.current?.focus();
+    else codeInputs.current[0]?.focus();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
@@ -80,7 +111,7 @@ export default function AdminAccess() {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleEscape);
     };
-  }, [isOpen, step]);
+  }, [isOpen, pathname, step]);
 
   useEffect(() => {
     if (step !== "code" || expiresAt === null) return;
@@ -101,7 +132,7 @@ export default function AdminAccess() {
       const response = await fetch("/api/admin-auth/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nama, role }),
+        body: JSON.stringify({ nama, password }),
       });
       const result = (await response.json()) as {
         message?: string;
@@ -118,12 +149,13 @@ export default function AdminAccess() {
       }
 
       setStep("code");
-      setKode("");
+      setOtpDigits(Array(ADMIN_OTP_LENGTH).fill(""));
       const remainingMs = Math.max(0, result.expiresAt - result.serverNow);
       const clientExpiresAt = Date.now() + remainingMs;
       setExpiresAt(clientExpiresAt);
       setSecondsLeft(Math.ceil(remainingMs / 1000));
       setMessage(result.message || "Kode dikirim ke email terdaftar.");
+      window.requestAnimationFrame(() => codeInputs.current[0]?.focus());
     } catch (error) {
       setMessage(
         error instanceof Error
@@ -137,6 +169,9 @@ export default function AdminAccess() {
 
   const verifyCode = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const kode = otpDigits.join("");
+    if (kode.length !== ADMIN_OTP_LENGTH) return;
+
     setIsSubmitting(true);
     setMessage("");
 
@@ -154,6 +189,13 @@ export default function AdminAccess() {
         throw new Error(result.error || "Kode verifikasi belum dapat digunakan.");
       }
 
+      setIsOpen(false);
+      setStep("identity");
+      setNama("");
+      setPassword("");
+      setOtpDigits(Array(ADMIN_OTP_LENGTH).fill(""));
+      setExpiresAt(null);
+      setMessage("");
       router.push(result.redirectTo);
     } catch (error) {
       setMessage(
@@ -166,12 +208,94 @@ export default function AdminAccess() {
     }
   };
 
-  if (!isOpen) return null;
+  const fillOtpFrom = (startIndex: number, rawDigits: string) => {
+    const clean = rawDigits.replace(/\D/g, "");
+    if (!clean) return;
+
+    const origin = clean.length >= ADMIN_OTP_LENGTH ? 0 : startIndex;
+    const next = [...otpDigits];
+    let lastFilled = origin;
+
+    for (let offset = 0; offset < clean.length; offset += 1) {
+      const targetIndex = origin + offset;
+      if (targetIndex >= ADMIN_OTP_LENGTH) break;
+      next[targetIndex] = clean[offset];
+      lastFilled = targetIndex;
+    }
+
+    setOtpDigits(next);
+    const nextFocus = Math.min(lastFilled + 1, ADMIN_OTP_LENGTH - 1);
+    codeInputs.current[nextFocus]?.focus();
+  };
+
+  const handleDigitChange = (index: number, value: string) => {
+    const clean = value.replace(/\D/g, "");
+    if (!clean) {
+      const next = [...otpDigits];
+      next[index] = "";
+      setOtpDigits(next);
+      return;
+    }
+
+    if (clean.length > 1) {
+      fillOtpFrom(index, clean);
+      return;
+    }
+
+    const next = [...otpDigits];
+    next[index] = clean;
+    setOtpDigits(next);
+    if (index < ADMIN_OTP_LENGTH - 1) {
+      codeInputs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleDigitKeyDown = (
+    index: number,
+    event: React.KeyboardEvent<HTMLInputElement>
+  ) => {
+    if (event.key === "Backspace") {
+      if (otpDigits[index]) {
+        const next = [...otpDigits];
+        next[index] = "";
+        setOtpDigits(next);
+        event.preventDefault();
+        return;
+      }
+      if (index > 0) {
+        const next = [...otpDigits];
+        next[index - 1] = "";
+        setOtpDigits(next);
+        codeInputs.current[index - 1]?.focus();
+        event.preventDefault();
+      }
+      return;
+    }
+
+    if (event.key === "ArrowLeft" && index > 0) {
+      event.preventDefault();
+      codeInputs.current[index - 1]?.focus();
+    } else if (event.key === "ArrowRight" && index < ADMIN_OTP_LENGTH - 1) {
+      event.preventDefault();
+      codeInputs.current[index + 1]?.focus();
+    }
+  };
+
+  if (!isOpen || pathname === "/admin" || pathname === "/super-admin") {
+    return null;
+  }
 
   const close = () => {
     setIsOpen(false);
+    setPassword("");
     setMessage("");
+    if (expiresAt !== null && expiresAt <= Date.now()) {
+      setStep("identity");
+      setOtpDigits(Array(ADMIN_OTP_LENGTH).fill(""));
+      setExpiresAt(null);
+    }
   };
+  const isCodeComplete = otpDigits.every((digit) => /^\d$/.test(digit));
   const minutes = Math.floor(secondsLeft / 60)
     .toString()
     .padStart(2, "0");
@@ -257,57 +381,69 @@ export default function AdminAccess() {
                 required
               />
 
-              <label htmlFor="admin-role">Pilih role</label>
-              <select
-                id="admin-role"
-                name="role"
-                value={role}
-                onChange={(event) => setRole(event.target.value as AdminRole)}
-              >
-                <option value="admin">Admin</option>
-                <option value="super-admin">Super-admin</option>
-              </select>
+              <label htmlFor="admin-password">Password</label>
+              <input
+                id="admin-password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                maxLength={256}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Masukkan password"
+                required
+              />
 
               <button
                 className={styles.submit}
                 type="submit"
-                disabled={isSubmitting || nama.trim().length < 2}
+                disabled={
+                  isSubmitting ||
+                  nama.trim().length < 2 ||
+                  password.length < 1
+                }
               >
                 {isSubmitting ? "Memeriksa..." : "Cek akses"}
-                {!isSubmitting && <span aria-hidden="true">→</span>}
+                {!isSubmitting && (
+                  <span className={styles.arrowIcon} aria-hidden="true" />
+                )}
               </button>
             </form>
           ) : (
             <form className={styles.form} onSubmit={verifyCode}>
-              <label htmlFor="admin-code">Kode verifikasi</label>
-              <input
-                ref={codeInput}
-                id="admin-code"
-                name="kode"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern={`[0-9]{${ADMIN_OTP_LENGTH}}`}
-                maxLength={ADMIN_OTP_LENGTH}
-                value={kode}
-                onPaste={(event) => {
-                  event.preventDefault();
-                  setKode(
-                    event.clipboardData
-                      .getData("text")
-                      .replace(/\D/g, "")
-                      .slice(0, ADMIN_OTP_LENGTH)
-                  );
-                }}
-                onChange={(event) =>
-                  setKode(
-                    event.target.value
-                      .replace(/\D/g, "")
-                      .slice(0, ADMIN_OTP_LENGTH)
-                  )
-                }
-                placeholder="••••••••"
-                required
-              />
+              <label htmlFor="admin-code-0">Kode verifikasi</label>
+              <div className={styles.otpGrid} role="group" aria-label={`Kode verifikasi ${ADMIN_OTP_LENGTH} digit`}>
+                {otpDigits.map((digit, index) => (
+                  <input
+                    key={index}
+                    ref={(element) => {
+                      codeInputs.current[index] = element;
+                    }}
+                    id={index === 0 ? "admin-code-0" : undefined}
+                    className={styles.otpDigit}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete={index === 0 ? "one-time-code" : "off"}
+                    pattern="[0-9]"
+                    maxLength={ADMIN_OTP_LENGTH}
+                    value={digit}
+                    aria-label={`Digit ${index + 1} dari ${ADMIN_OTP_LENGTH}`}
+                    onFocus={(event) => event.currentTarget.select()}
+                    onPaste={(event) => {
+                      event.preventDefault();
+                      fillOtpFrom(
+                        index,
+                        event.clipboardData.getData("text")
+                      );
+                    }}
+                    onChange={(event) =>
+                      handleDigitChange(index, event.target.value)
+                    }
+                    onKeyDown={(event) => handleDigitKeyDown(index, event)}
+                    required
+                  />
+                ))}
+              </div>
               <div className={styles.codeMeta}>
                 <span>Kode kedaluwarsa dalam</span>
                 <strong className={secondsLeft === 0 ? styles.expired : ""}>
@@ -318,13 +454,13 @@ export default function AdminAccess() {
                 className={styles.submit}
                 type="submit"
                 disabled={
-                  isSubmitting ||
-                  kode.length !== ADMIN_OTP_LENGTH ||
-                  secondsLeft === 0
+                  isSubmitting || !isCodeComplete || secondsLeft === 0
                 }
               >
                 {isSubmitting ? "Memverifikasi..." : "Verifikasi & masuk"}
-                {!isSubmitting && <span aria-hidden="true">→</span>}
+                {!isSubmitting && (
+                  <span className={styles.arrowIcon} aria-hidden="true" />
+                )}
               </button>
               <button
                 className={styles.textButton}
@@ -340,10 +476,15 @@ export default function AdminAccess() {
                 onClick={() => {
                   setStep("identity");
                   setMessage("");
-                  setKode("");
+                  setOtpDigits(Array(ADMIN_OTP_LENGTH).fill(""));
+                  setExpiresAt(null);
                 }}
               >
-                ← Ganti nama atau role
+                <span
+                  className={`${styles.arrowIcon} ${styles.arrowLeft}`}
+                  aria-hidden="true"
+                />
+                <span>Ganti nama atau password</span>
               </button>
             </form>
           )}

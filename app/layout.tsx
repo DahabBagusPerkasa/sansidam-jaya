@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ComplaintWidget from "./complaint-widget";
 import AdminAccess from "./admin-access";
 import SiteLoader from "./site-loader";
 import "./globals.css";
@@ -25,6 +26,7 @@ export default function RootLayout({
         <SiteLoader />
         {children}
         <AdminAccess />
+        <ComplaintWidget />
       </body>
     </html>
   );

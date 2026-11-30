@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   ADMIN_CHALLENGE_COOKIE,
   ADMIN_SESSION_COOKIE,
-  getSupabaseAuthConfig,
+  endAdminSessionByCookie,
 } from "@/lib/admin-auth";
 
 export async function POST(request: NextRequest) {
@@ -15,22 +15,9 @@ export async function POST(request: NextRequest) {
 
   if (token) {
     try {
-      const { url, anonKey } = await getSupabaseAuthConfig();
-      const logoutResponse = await fetch(`${url}/auth/v1/logout`, {
-        method: "POST",
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${token}`,
-        },
-        cache: "no-store",
-      });
-      if (!logoutResponse.ok) {
-        console.error(
-          `Supabase logout failed with status ${logoutResponse.status}.`
-        );
-      }
+      await endAdminSessionByCookie(token);
     } catch (error) {
-      console.error("Could not revoke the Supabase session.", error);
+      console.error("Could not close admin session in Supabase.", error);
     }
   }
 

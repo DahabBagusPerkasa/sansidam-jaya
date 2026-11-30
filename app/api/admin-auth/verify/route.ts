@@ -2,14 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   ADMIN_CHALLENGE_COOKIE,
   ADMIN_SESSION_COOKIE,
+  createAdminSession,
   getSupabaseAuthConfig,
   lookupAdminByEmail,
   readChallengeToken,
 } from "@/lib/admin-auth";
-import { ADMIN_OTP_LENGTH } from "@/lib/admin-auth-constants";
+import {
+  ADMIN_OTP_LENGTH,
+  ADMIN_SESSION_SECONDS,
+} from "@/lib/admin-auth-constants";
 
 function isSameOrigin(request: NextRequest): boolean {
   return request.headers.get("origin") === new URL(request.url).origin;
+}
+
+function getClientIp(request: NextRequest): string | null {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) return forwarded.split(",")[0]?.trim() || null;
+  return request.headers.get("x-real-ip");
 }
 
 export async function POST(request: NextRequest) {
@@ -98,18 +108,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const createdSession = await createAdminSession({
+      email: records[0].email,
+      nama: records[0].nama,
+      role: records[0].role,
+      userAgent: request.headers.get("user-agent"),
+      ipAddress: getClientIp(request),
+    });
+
     const destination =
       records[0].role === "super-admin" ? "/super-admin" : "/admin";
     const nextResponse = NextResponse.json({ redirectTo: destination });
     nextResponse.cookies.set(
       ADMIN_SESSION_COOKIE,
-      session.access_token,
+      createdSession.cookieValue,
       {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
         sameSite: "lax",
         path: "/",
-        maxAge: Math.min(session.expires_in, 60 * 60),
+        maxAge: ADMIN_SESSION_SECONDS,
       }
     );
     nextResponse.cookies.set(ADMIN_CHALLENGE_COOKIE, "", {
@@ -122,9 +140,10 @@ export async function POST(request: NextRequest) {
     return nextResponse;
   } catch (error) {
     console.error("Could not verify admin OTP.", error);
-    return NextResponse.json(
-      { error: "Layanan verifikasi sedang bermasalah. Coba beberapa saat lagi." },
-      { status: 503 }
-    );
+    const errorMessage =
+      error instanceof Error && error.message.includes("admin_sessions")
+        ? error.message
+        : "Layanan verifikasi sedang bermasalah. Coba beberapa saat lagi.";
+    return NextResponse.json({ error: errorMessage }, { status: 503 });
   }
 }
