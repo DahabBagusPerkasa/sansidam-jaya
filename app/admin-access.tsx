@@ -107,16 +107,22 @@ export default function AdminAccess() {
         message?: string;
         error?: string;
         expiresAt?: number;
+        serverNow?: number;
       };
       if (!response.ok) throw new Error(result.error || "Kode belum dapat dikirim.");
-      if (typeof result.expiresAt !== "number") {
+      if (
+        typeof result.expiresAt !== "number" ||
+        typeof result.serverNow !== "number"
+      ) {
         throw new Error("Respons pengiriman kode tidak valid. Coba kembali.");
       }
 
       setStep("code");
       setKode("");
-      setExpiresAt(result.expiresAt);
-      setSecondsLeft(Math.max(0, Math.ceil((result.expiresAt - Date.now()) / 1000)));
+      const remainingMs = Math.max(0, result.expiresAt - result.serverNow);
+      const clientExpiresAt = Date.now() + remainingMs;
+      setExpiresAt(clientExpiresAt);
+      setSecondsLeft(Math.ceil(remainingMs / 1000));
       setMessage(result.message || "Kode dikirim ke email terdaftar.");
     } catch (error) {
       setMessage(
@@ -283,6 +289,15 @@ export default function AdminAccess() {
                 pattern={`[0-9]{${ADMIN_OTP_LENGTH}}`}
                 maxLength={ADMIN_OTP_LENGTH}
                 value={kode}
+                onPaste={(event) => {
+                  event.preventDefault();
+                  setKode(
+                    event.clipboardData
+                      .getData("text")
+                      .replace(/\D/g, "")
+                      .slice(0, ADMIN_OTP_LENGTH)
+                  );
+                }}
                 onChange={(event) =>
                   setKode(
                     event.target.value

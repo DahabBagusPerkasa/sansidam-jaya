@@ -23,19 +23,9 @@ Login tersembunyi dibuka dengan menekan **A**, **D**, dan **M** berurutan. Nama 
 
 - Aktifkan provider **Email** pada Authentication. Jika alamat admin belum ada di Auth, izinkan pendaftaran Email atau buat akun Auth untuk alamat tersebut terlebih dahulu. Akun Auth tanpa baris yang cocok di `public.user` tetap tidak memperoleh akses panel.
 - Atur panjang **Email OTP** menjadi **8 digit** dan masa berlakunya **180 detik**. Aplikasi menolak challenge setelah 3 menit.
-- Atur template email OTP menggunakan `{{ .Token }}` (bukan tautan login). Contoh:
-
-  **Subjek:** `[Sansidam Jaya] Kode verifikasi akses pengelola`
-
-  **Isi:**
-
-  > Halo,
-  >
-  > Kode verifikasi untuk masuk ke area pengelola Sansidam Jaya adalah:
-  >
-  > **{{ .Token }}**
-  >
-  > Kode ini hanya berlaku selama 3 menit dan hanya dapat digunakan satu kali. Jangan berikan kode ini kepada siapa pun. Jika Anda tidak meminta kode ini, abaikan email ini.
+- Gunakan template tunggal di [docs/supabase-email-otp-template.html](./docs/supabase-email-otp-template.html) pada Authentication → Email Templates. Ganti `YOUR-PRODUCTION-DOMAIN` dengan domain website produksi Anda, tanpa `https://` di dalam placeholder tersebut; hasil URL gambar harus langsung membuka file PNG. `https://vercel.app` bukan alamat gambar.
+- Subject email di Supabase: `[Sansidam Jaya] Kode verifikasi akses pengelola`.
+- Email client tidak mengizinkan tombol JavaScript untuk menyalin kode atau countdown yang berjalan. Template menampilkan OTP sebagai teks mudah dipilih/disalin dan menyatakan masa berlaku; server Supabase tetap mengatur TTL 180 detik. Di halaman login, tempel kode ke kolom OTP; kolom menerima paste 8 digit.
 
 - Gunakan SMTP tepercaya untuk pengiriman email produksi. Atur rate limit Auth dan proteksi rate-limit/WAF di hosting sebelum membuka layanan ke publik. Jangan aktifkan CAPTCHA Auth Supabase sebelum token CAPTCHA diintegrasikan ke form login; CAPTCHA yang aktif tanpa token akan membuat permintaan OTP ditolak.
 - SMTP bawaan Supabase hanya dapat mengirim ke alamat anggota organisasi dan memiliki batas kirim rendah. Untuk mengirim ke email admin lain, buka **Authentication → SMTP Settings**, aktifkan Custom SMTP, lalu isi host, port, user, password, sender email, dan sender name dari penyedia email. Pastikan sender/domain diverifikasi dan SPF/DKIM aktif. Jangan masukkan kredensial SMTP ke `.env.local` project ini; simpan di Dashboard Supabase.

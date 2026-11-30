@@ -687,9 +687,15 @@ export default function Home() {
             <p>
               <strong>Alamat:</strong>
               <br />
-              Jl. Mayor Jendral Sutoyo No. 5, RT. 7/RW. 7, Cawang, Kecamatan
-              Kramat Jati, Kota Jakarta Timur, Daerah Khusus Ibukota Jakarta
-              13630
+              <a
+                href="https://www.google.com/maps/search/?api=1&query=Markas+Kodam+Jaya%2C+Jl.+Mayor+Jendral+Sutoyo+No.+5%2C+Cawang%2C+Kramat+Jati%2C+Jakarta+Timur+13630"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Markas Kodam Jaya, Jl. Mayor Jendral Sutoyo No. 5, RT. 7/RW.
+                7, Cawang, Kecamatan Kramat Jati, Kota Jakarta Timur, Daerah
+                Khusus Ibukota Jakarta 13630
+              </a>
             </p>
             <p>
               <strong>Email Utama Kodam Jaya:</strong>

@@ -147,6 +147,7 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json({
       message: "Permintaan kode diterima. Periksa inbox dan folder spam email terdaftar.",
       expiresAt: challenge.expiresAt,
+      serverNow: Date.now(),
     });
     response.cookies.set(
       ADMIN_CHALLENGE_COOKIE,
