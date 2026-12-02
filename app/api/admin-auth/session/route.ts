@@ -25,6 +25,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         authenticated: true,
+        role: signedIn.admin.role,
+        redirectTo:
+          signedIn.admin.role === "super-admin" ? "/super-admin" : "/admin",
         expiresAt: signedIn.session.expiresAt,
       },
       { headers: { "Cache-Control": "no-store" } }

@@ -1,0 +1,393 @@
+.manager {
+  display: grid;
+  gap: 24px;
+  margin-top: 40px;
+}
+
+.collection {
+  min-width: 0;
+  padding: clamp(18px, 3vw, 28px);
+  border: 1px solid #e1e8e1;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 26px rgb(22 48 36 / 5%);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-bottom: 22px;
+}
+
+.header h2 {
+  margin-top: 5px;
+  color: #17372e;
+  font-size: clamp(20px, 3vw, 25px);
+}
+
+.header p {
+  max-width: 580px;
+  margin-top: 6px;
+  color: #69756e;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.eyebrow {
+  color: #987638;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+}
+
+.headerActions,
+.cardActions,
+.modalActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.primaryButton,
+.secondaryButton,
+.deleteButton {
+  min-height: 38px;
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.primaryButton {
+  background: #174b3d;
+  color: #fff;
+}
+
+.primaryButton:hover:not(:disabled) {
+  background: #23634d;
+}
+
+.secondaryButton {
+  border-color: #d7e0d8;
+  background: #fff;
+  color: #40564a;
+}
+
+.secondaryButton:hover:not(:disabled) {
+  background: #f2f6f2;
+}
+
+.deleteButton {
+  border-color: #f0d7d2;
+  background: #fff7f5;
+  color: #a43d32;
+}
+
+.deleteButton:hover:not(:disabled) {
+  background: #fbe9e5;
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled,
+.deleteButton:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.loadError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid #ecc2bc;
+  border-radius: 8px;
+  background: #fdf0ee;
+  color: #8e3d33;
+  font-size: 12px;
+}
+
+.loadError button {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: #7e3229;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+}
+
+.emptyState {
+  display: grid;
+  min-height: 150px;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  border: 1px dashed #c9d4cb;
+  border-radius: 12px;
+  background: #fbfcfb;
+  color: #758179;
+  text-align: center;
+}
+
+.emptyState strong {
+  color: #34493e;
+  font-size: 13px;
+}
+
+.emptyState span {
+  max-width: 430px;
+  padding-inline: 12px;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #e5ebe5;
+  border-radius: 11px;
+  background: #fff;
+}
+
+.preview {
+  position: relative;
+  display: grid;
+  aspect-ratio: 4 / 3;
+  place-items: center;
+  overflow: hidden;
+  background: #edf1ed;
+}
+
+.preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.cardBody {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.fileName {
+  overflow: hidden;
+  color: #34493e;
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.visibilityStatus {
+  width: fit-content;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: #edf3ee;
+  color: #315a46;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.cardBody time {
+  color: #77847c;
+  font-size: 10px;
+}
+
+.cardActions {
+  margin-top: 3px;
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgb(7 20 17 / 62%);
+  backdrop-filter: blur(4px);
+}
+
+.modal {
+  width: min(520px, 100%);
+  max-height: min(740px, calc(100dvh - 36px));
+  overflow: auto;
+  border: 1px solid #dfe6df;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 24%);
+}
+
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px 22px;
+  border-bottom: 1px solid #e7ece7;
+}
+
+.modalHeader h3 {
+  margin-top: 4px;
+  color: #17372e;
+  font-size: 19px;
+}
+
+.closeButton {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #e0e6e0;
+  border-radius: 8px;
+  background: #fff;
+  color: #65736b;
+  cursor: pointer;
+  font-size: 22px;
+}
+
+.form {
+  display: grid;
+  gap: 10px;
+  padding: 20px 22px 22px;
+}
+
+.form label {
+  color: #334b3f;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.form select,
+.form input[type="text"],
+.form input[type="file"] {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #d5ded6;
+  border-radius: 8px;
+  background: #fff;
+  color: #25392e;
+  font: inherit;
+  font-size: 12px;
+}
+
+.form .checkboxRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #40564a;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.form .checkboxRow input {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: #174b3d;
+}
+
+.form select:focus-visible,
+.form input:focus-visible,
+.form button:focus-visible {
+  outline: 3px solid #d9bf7c;
+  outline-offset: 2px;
+}
+
+.hint {
+  color: #77847c;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.fileInput {
+  margin-top: 2px;
+}
+
+.selectedFile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid #dce8dd;
+  border-radius: 7px;
+  background: #f5f9f5;
+  color: #40564a;
+  font-size: 11px;
+}
+
+.selectedFile span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectedFile button {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: #7b4b42;
+  cursor: pointer;
+  font-size: 18px;
+}
+
+.modalActions {
+  justify-content: flex-end;
+  margin-top: 12px;
+  padding-top: 14px;
+  border-top: 1px solid #e7ece7;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 650px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .cardBody {
+    padding: 10px;
+  }
+
+  .headerActions {
+    width: 100%;
+  }
+
+  .headerActions button {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 390px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

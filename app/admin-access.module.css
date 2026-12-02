@@ -184,6 +184,45 @@
   margin-top: 27px;
 }
 
+.sessionActions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 26px;
+}
+
+.sessionActions .submit {
+  margin-top: 0;
+}
+
+.sessionActions .textButton {
+  align-self: center;
+}
+
+.logoutAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.logoutIcon {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.sessionSpinner {
+  width: 30px;
+  height: 30px;
+  align-self: center;
+  border: 3px solid #dfe8df;
+  border-top-color: #23634d;
+  border-radius: 50%;
+  animation: session-spin 800ms linear infinite;
+}
+
 .form label {
   margin: 0 0 7px;
   color: #33463d;
@@ -388,6 +427,10 @@
   50% { transform: translateY(-8px); }
 }
 
+@keyframes session-spin {
+  to { transform: rotate(360deg); }
+}
+
 @media (max-width: 680px) {
   .backdrop {
     padding: 14px;
@@ -479,7 +522,8 @@
 @media (prefers-reduced-motion: reduce) {
   .backdrop,
   .dialog,
-  .orbit {
+  .orbit,
+  .sessionSpinner {
     animation: none;
   }
 }

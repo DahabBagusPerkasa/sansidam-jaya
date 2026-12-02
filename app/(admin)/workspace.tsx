@@ -7,7 +7,13 @@ import { useRouter } from "next/navigation";
 import styles from "./workspace.module.css";
 import type { AdminRecord } from "@/lib/admin-auth";
 import { ADMIN_SESSION_DAYS } from "@/lib/admin-auth-constants";
+import ActionPopup, {
+  type ActionPopupNotice,
+} from "./action-popup";
+import NewsManager from "./news-manager";
+import ComplaintsManager from "./complaints-manager";
 import SuperAdminDashboard from "./super-admin/super-admin-dashboard";
+import VisualContentManager from "./visual-content-manager";
 
 type WorkspaceSession = {
   id: string;
@@ -15,6 +21,8 @@ type WorkspaceSession = {
   lastSeenAt: string;
   expiresAt: string;
 };
+
+type WorkspaceSection = "access" | "complaints" | "news" | "gallery" | "hero";
 
 function formatDateTime(iso: string): string {
   const date = new Date(iso);
@@ -37,9 +45,31 @@ export default function AdminWorkspace({
 }) {
   const router = useRouter();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [actionPopup, setActionPopup] = useState<ActionPopupNotice | null>(null);
+  const [activeSection, setActiveSection] = useState<WorkspaceSection>(
+    admin.role === "super-admin" ? "access" : "news"
+  );
   const autoLogoutStarted = useRef(false);
   const roleLabel = admin.role === "super-admin" ? "Super-admin" : "Admin";
   const profileInitial = admin.nama.trim().charAt(0).toUpperCase() || "A";
+  const showPopup = useCallback(
+    (notice: ActionPopupNotice) => setActionPopup(notice),
+    []
+  );
+  const sections: { id: WorkspaceSection; label: string }[] = [
+    ...(admin.role === "super-admin"
+      ? [{ id: "access" as const, label: "Akses & riwayat" }]
+      : []),
+    { id: "complaints", label: "Pengaduan" },
+    { id: "news", label: "Berita" },
+    { id: "gallery", label: "Galeri" },
+    { id: "hero", label: "Hero" },
+  ];
+
+  const selectSection = (section: WorkspaceSection) => {
+    setActiveSection(section);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const performLogout = useCallback(
     async (silent = false) => {
@@ -56,11 +86,15 @@ export default function AdminWorkspace({
       } catch {
         setIsLoggingOut(false);
         if (!silent) {
-          window.alert("Tidak dapat mengakhiri sesi. Silakan coba kembali.");
+          showPopup({
+            kind: "error",
+            title: "Logout gagal",
+            message: "Tidak dapat mengakhiri sesi. Silakan coba kembali.",
+          });
         }
       }
     },
-    [router]
+    [router, showPopup]
   );
 
   useEffect(() => {
@@ -102,45 +136,67 @@ export default function AdminWorkspace({
 
   return (
     <main className={styles.page}>
-      <header className={styles.header}>
-        <Link className={styles.brand} href="/" aria-label="Kembali ke beranda">
-          <span className={styles.mark} aria-hidden="true">
-            S
-          </span>
-          <span>
-            <strong>SANSIDAM JAYA</strong>
-            <small>AREA PENGELOLA</small>
-          </span>
-        </Link>
-
-        <div className={styles.actions}>
-          <div className={styles.profile} title={`${admin.nama} (${roleLabel})`}>
-            <span className={styles.avatar} aria-hidden="true">
-              {profileInitial}
-            </span>
-            <span className={styles.profileMeta}>
-              <strong>{admin.nama}</strong>
-              <small>{roleLabel}</small>
-            </span>
-          </div>
-
-          <button
-            className={styles.logoutButton}
-            type="button"
-            onClick={() => void performLogout(false)}
-            disabled={isLoggingOut}
-          >
+      <div className={styles.stickyHeader}>
+        <header className={styles.header}>
+          <Link className={styles.brand} href="/" aria-label="Kembali ke beranda">
             <Image
-              src="/images/logout.png"
+              src="/images/logo 1.png"
               alt=""
-              width={18}
-              height={18}
-              className={styles.logoutIcon}
+              width={44}
+              height={44}
+              className={styles.brandLogo}
             />
-            <span>{isLoggingOut ? "Keluar..." : "Keluar"}</span>
-          </button>
-        </div>
-      </header>
+            <span>
+              <strong>SANSIDAM JAYA</strong>
+              <small>AREA PENGELOLA</small>
+            </span>
+          </Link>
+
+          <div className={styles.actions}>
+            <div className={styles.profile} title={`${admin.nama} (${roleLabel})`}>
+              <span className={styles.avatar} aria-hidden="true">
+                {profileInitial}
+              </span>
+              <span className={styles.profileMeta}>
+                <strong>{admin.nama}</strong>
+                <small>{roleLabel}</small>
+              </span>
+            </div>
+
+            <button
+              className={styles.logoutButton}
+              type="button"
+              onClick={() => void performLogout(false)}
+              disabled={isLoggingOut}
+            >
+              <Image
+                src="/images/logout.png"
+                alt=""
+                width={18}
+                height={18}
+                className={styles.logoutIcon}
+              />
+              <span>{isLoggingOut ? "Keluar..." : "Keluar"}</span>
+            </button>
+          </div>
+        </header>
+
+        <nav className={styles.sectionNav} aria-label="Bagian area pengelola">
+          {sections.map((section) => (
+            <button
+              key={section.id}
+              type="button"
+              className={
+                activeSection === section.id ? styles.activeSectionLink : ""
+              }
+              aria-pressed={activeSection === section.id}
+              onClick={() => selectSection(section.id)}
+            >
+              {section.label}
+            </button>
+          ))}
+        </nav>
+      </div>
 
       <section className={styles.content}>
         <div className={styles.heroBar}>
@@ -161,22 +217,38 @@ export default function AdminWorkspace({
           </div>
         </div>
 
-        {admin.role === "super-admin" ? (
+        {activeSection === "access" && admin.role === "super-admin" ? (
           <SuperAdminDashboard
             currentUserEmail={admin.email}
             currentSessionId={session.id}
             onSessionEnded={() => void performLogout(true)}
+            showPopup={showPopup}
           />
-        ) : (
-          <div className={styles.emptyState}>
-            <span className={styles.emptyIcon} aria-hidden="true">
-              ✦
-            </span>
-            <strong>Ruang kerja masih kosong</strong>
-            <span>Fitur pengelolaan akan ditambahkan di sini.</span>
-          </div>
-        )}
+        ) : null}
+        {activeSection === "news" ? (
+          <NewsManager
+            showPopup={showPopup}
+            onSessionEnded={() => void performLogout(true)}
+          />
+        ) : null}
+        {activeSection === "complaints" ? (
+          <ComplaintsManager
+            showPopup={showPopup}
+            onSessionEnded={() => void performLogout(true)}
+          />
+        ) : null}
+        {activeSection === "gallery" || activeSection === "hero" ? (
+          <VisualContentManager
+            collection={activeSection === "gallery" ? "galeri" : "hero"}
+            showPopup={showPopup}
+            onSessionEnded={() => void performLogout(true)}
+          />
+        ) : null}
       </section>
+      <ActionPopup
+        notice={actionPopup}
+        onClose={() => setActionPopup(null)}
+      />
     </main>
   );
 }

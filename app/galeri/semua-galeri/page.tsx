@@ -1,8 +1,48 @@
+"use client";
+
 import Link from "next/link";
-import { news } from "../../berita/data";
+import { useEffect, useRef, useState } from "react";
+import { usePublicVisualContent } from "../../use-public-visual-content";
 import styles from "./semua-galeri.module.css";
 
+function formatCreatedAt(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  }).format(date);
+}
+
+function getImageLabel(path: string, label?: string | null): string {
+  if (label?.trim()) return label.trim();
+  const fileName = path.split("/").pop()?.replace(/\.[^.]+$/, "") ?? "";
+  return fileName.replace(/[-_]+/g, " ") || "Dokumentasi kegiatan Sansidam Jaya";
+}
+
 export default function SemuaGaleriPage() {
+  const { items, isLoading, error } = usePublicVisualContent("galeri");
+  const [selectedPhoto, setSelectedPhoto] =
+    useState<(typeof items)[number] | null>(null);
+  const galleryDialogRef = useRef<HTMLDialogElement | null>(null);
+
+  useEffect(() => {
+    if (!selectedPhoto) return;
+
+    const dialog = galleryDialogRef.current;
+    if (!dialog) return;
+
+    const previousOverflow = document.body.style.overflow;
+    dialog.showModal();
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      if (dialog.open) dialog.close();
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [selectedPhoto]);
+
   return (
     <main className={styles.page}>
       <header className={styles.hero}>
@@ -23,7 +63,7 @@ export default function SemuaGaleriPage() {
             Dokumentasi kegiatan dan aktivitas Sansidam Jaya.
           </p>
           <div className={styles.galleryTotal}>
-            <strong>{String(news.length).padStart(2, "0")}</strong>
+            <strong>{String(items.length).padStart(2, "0")}</strong>
             <span>
               <b>Total Foto</b>
               <small>Dokumentasi kegiatan Sansidam Jaya</small>
@@ -34,21 +74,74 @@ export default function SemuaGaleriPage() {
 
       <div className="container">
         <div className={styles.galleryGrid}>
-          {news.map((item, index) => (
-            <article className={styles.galleryCard} key={item.image}>
+          {items.map((item) => (
+            <article className={styles.galleryCard} key={item.id}>
+              <button
+                type="button"
+                className={styles.cardTrigger}
+                aria-label={`Perbesar foto: ${getImageLabel(item.assetPath, item.name)}`}
+                onClick={() => setSelectedPhoto(item)}
+              />
               <img
-                src={`/images/${item.image}`}
-                alt={`Foto ${index + 1}: ${item.title}`}
+                src={item.mediaUrl}
+                alt=""
                 className={styles.galleryImage}
               />
               <div className={styles.galleryContent}>
-                <time>{item.date}</time>
-                <h2>{item.title}</h2>
+                <time dateTime={item.created_at}>{formatCreatedAt(item.created_at)}</time>
+                <h2>{getImageLabel(item.assetPath, item.name)}</h2>
               </div>
             </article>
           ))}
+          {isLoading && (
+            <p className={styles.listMessage} role="status">
+              Memuat galeri...
+            </p>
+          )}
+          {!isLoading && !error && items.length === 0 && (
+            <p className={styles.listMessage}>
+              Belum ada foto galeri yang ditambahkan.
+            </p>
+          )}
+          {error && (
+            <p className={styles.listMessage} role="alert">
+              {error}
+            </p>
+          )}
         </div>
       </div>
+      {selectedPhoto && (
+        <dialog
+          ref={galleryDialogRef}
+          className="gallery-modal"
+          aria-label={`Foto galeri: ${getImageLabel(selectedPhoto.assetPath, selectedPhoto.name)}`}
+          onClose={() => setSelectedPhoto(null)}
+          onCancel={(event) => {
+            event.preventDefault();
+            galleryDialogRef.current?.close();
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              galleryDialogRef.current?.close();
+            }
+          }}
+        >
+          <button
+            type="button"
+            className="news-modal-close"
+            aria-label="Tutup foto"
+            autoFocus
+            onClick={() => galleryDialogRef.current?.close()}
+          >
+            ×
+          </button>
+          <img
+            src={selectedPhoto.mediaUrl}
+            alt={getImageLabel(selectedPhoto.assetPath, selectedPhoto.name)}
+            className="gallery-modal-image"
+          />
+        </dialog>
+      )}
     </main>
   );
 }

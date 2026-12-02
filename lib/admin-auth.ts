@@ -9,11 +9,13 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import {
   ADMIN_CHALLENGE_SECONDS,
+  ADMIN_DEVICE_SECONDS,
   ADMIN_SESSION_SECONDS,
 } from "./admin-auth-constants";
 
 export const ADMIN_CHALLENGE_COOKIE = "sansidam_admin_challenge";
 export const ADMIN_SESSION_COOKIE = "sansidam_admin_session";
+export const ADMIN_DEVICE_COOKIE = "sansidam_admin_device";
 
 export type AdminRole = "admin" | "super-admin";
 
@@ -39,6 +41,7 @@ export type AdminSessionRow = {
   logout_at: string | null;
   user_agent: string | null;
   ip_address: string | null;
+  device_id_hash?: string | null;
 };
 
 export type SignedInSession = {
@@ -63,6 +66,20 @@ type SessionCookiePayload = {
   token: string;
   exp: number;
 };
+
+type DeviceCookiePayload = {
+  deviceId: string;
+  exp: number;
+};
+
+export class AdminDeviceLimitError extends Error {
+  constructor() {
+    super(
+      "Akun ini sudah aktif di maksimal dua perangkat. Logout dari salah satu perangkat atau minta Super-admin menutup sesi lama."
+    );
+    this.name = "AdminDeviceLimitError";
+  }
+}
 
 type SupabaseConfig = {
   url: string;
@@ -230,6 +247,25 @@ export async function supabaseServiceFetch(
   });
 }
 
+export async function supabaseStorageFetch(
+  path: string,
+  init: RequestInit = {}
+): Promise<Response> {
+  const config = getSupabaseConfig();
+  const headers = new Headers(init.headers);
+  headers.set("apikey", config.serviceRoleKey);
+  headers.set("Authorization", `Bearer ${config.serviceRoleKey}`);
+
+  return fetch(
+    `${config.url}/storage/v1/${path.replace(/^\/+/, "")}`,
+    {
+      ...init,
+      headers,
+      cache: "no-store",
+    }
+  );
+}
+
 function sha256Hex(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
@@ -255,7 +291,10 @@ function isAdminSessionRow(row: unknown): row is AdminSessionRow {
     "expires_at" in row &&
     typeof row.expires_at === "string" &&
     "logout_at" in row &&
-    (row.logout_at === null || typeof row.logout_at === "string")
+    (row.logout_at === null || typeof row.logout_at === "string") &&
+    (!("device_id_hash" in row) ||
+      row.device_id_hash === null ||
+      typeof row.device_id_hash === "string")
   );
 }
 
@@ -316,10 +355,51 @@ function readSessionCookiePayload(
   return payload as SessionCookiePayload;
 }
 
+function readDeviceCookiePayload(token: string): DeviceCookiePayload | null {
+  const payload = verifySignedPayload(token);
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    !("deviceId" in payload) ||
+    typeof payload.deviceId !== "string" ||
+    !/^[A-Za-z0-9_-]{43}$/.test(payload.deviceId) ||
+    !("exp" in payload) ||
+    typeof payload.exp !== "number" ||
+    payload.exp <= Date.now()
+  ) {
+    return null;
+  }
+  return payload as DeviceCookiePayload;
+}
+
+export function getAdminDeviceIdHash(
+  cookieValue: string | undefined
+): string | null {
+  if (!cookieValue) return null;
+  const payload = readDeviceCookiePayload(cookieValue);
+  return payload ? sha256Hex(payload.deviceId) : null;
+}
+
+export function resolveAdminDeviceIdentity(cookieValue?: string): {
+  cookieValue: string;
+  deviceIdHash: string;
+} {
+  const existing = cookieValue ? readDeviceCookiePayload(cookieValue) : null;
+  const deviceId = existing?.deviceId ?? randomBytes(32).toString("base64url");
+  return {
+    cookieValue: signPayload({
+      deviceId,
+      exp: Date.now() + ADMIN_DEVICE_SECONDS * 1000,
+    } satisfies DeviceCookiePayload),
+    deviceIdHash: sha256Hex(deviceId),
+  };
+}
+
 export async function createAdminSession(params: {
   email: string;
   nama: string;
   role: AdminRole;
+  deviceIdHash: string;
   userAgent?: string | null;
   ipAddress?: string | null;
 }): Promise<{ cookieValue: string; sessionId: string; expiresAtMs: number }> {
@@ -327,42 +407,47 @@ export async function createAdminSession(params: {
   const rawToken = randomBytes(32).toString("base64url");
   const nowMs = Date.now();
   const expiresAtMs = nowMs + ADMIN_SESSION_SECONDS * 1000;
-  const nowIso = new Date(nowMs).toISOString();
   const expiresAtIso = new Date(expiresAtMs).toISOString();
 
-  const response = await supabaseServiceFetch("admin_sessions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Prefer: "return=minimal",
-    },
-    body: JSON.stringify({
-      id: sessionId,
-      token_hash: sha256Hex(rawToken),
-      user_email: params.email,
-      user_nama: params.nama,
-      user_role: params.role,
-      is_active: true,
-      login_at: nowIso,
-      last_seen_at: nowIso,
-      expires_at: expiresAtIso,
-      logout_at: null,
-      user_agent: params.userAgent ? params.userAgent.slice(0, 300) : null,
-      ip_address: params.ipAddress ? params.ipAddress.slice(0, 120) : null,
-    }),
-  });
+  const response = await supabaseServiceFetch(
+    "rpc/create_admin_session_for_device",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        p_id: sessionId,
+        p_token_hash: sha256Hex(rawToken),
+        p_device_id_hash: params.deviceIdHash,
+        p_user_email: params.email,
+        p_user_nama: params.nama,
+        p_user_role: params.role,
+        p_expires_at: expiresAtIso,
+        p_user_agent: params.userAgent ? params.userAgent.slice(0, 300) : null,
+        p_ip_address: params.ipAddress ? params.ipAddress.slice(0, 120) : null,
+      }),
+    }
+  );
 
   if (!response.ok) {
     const errorText = await response.text().catch(() => "");
-    if (response.status === 404 || errorText.includes("PGRST205")) {
+    if (
+      response.status === 404 ||
+      errorText.includes("PGRST202") ||
+      errorText.includes("PGRST205")
+    ) {
       throw new Error(
-        "Tabel public.admin_sessions belum tersedia di Supabase. Jalankan SQL migrasi terlebih dahulu."
+        "Konfigurasi pembatas perangkat public.admin_sessions belum tersedia di Supabase. Jalankan SQL migrasi terlebih dahulu."
       );
     }
     throw new Error(
-      `Supabase session insert failed with status ${response.status}.`
+      `Supabase device-bound session creation failed with status ${response.status}.`
     );
   }
+
+  const admitted: unknown = await response.json();
+  if (admitted !== true) throw new AdminDeviceLimitError();
 
   return {
     cookieValue: signPayload({
@@ -464,8 +549,13 @@ export async function endAdminSessionByCookie(
 
 export async function getSignedInSession(): Promise<SignedInSession | null> {
   await connection();
-  const cookieValue = (await cookies()).get(ADMIN_SESSION_COOKIE)?.value;
+  const cookieStore = await cookies();
+  const cookieValue = cookieStore.get(ADMIN_SESSION_COOKIE)?.value;
   if (!cookieValue) return null;
+  const deviceIdHash = getAdminDeviceIdHash(
+    cookieStore.get(ADMIN_DEVICE_COOKIE)?.value
+  );
+  if (!deviceIdHash) return null;
 
   const parsed = readSessionCookiePayload(cookieValue);
   if (!parsed) return null;
@@ -479,7 +569,7 @@ export async function getSignedInSession(): Promise<SignedInSession | null> {
 
   const query = new URLSearchParams({
     select:
-      "id,user_email,user_nama,user_role,is_active,login_at,last_seen_at,expires_at,logout_at,user_agent,ip_address",
+      "id,user_email,user_nama,user_role,is_active,login_at,last_seen_at,expires_at,logout_at,user_agent,ip_address,device_id_hash",
     id: `eq.${parsed.sid}`,
     token_hash: `eq.${sha256Hex(parsed.token)}`,
     limit: "1",
@@ -501,6 +591,7 @@ export async function getSignedInSession(): Promise<SignedInSession | null> {
   if (!sessionRow.is_active || sessionRow.logout_at !== null) {
     return null;
   }
+  if (sessionRow.device_id_hash !== deviceIdHash) return null;
 
   const expiresAtMs = new Date(sessionRow.expires_at).getTime();
   if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {

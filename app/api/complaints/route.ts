@@ -1,9 +1,37 @@
 import { NextRequest, NextResponse } from "next/server";
+import { unstable_rethrow } from "next/navigation";
+import { getSignedInAdmin } from "@/lib/admin-auth";
+import { listComplaints } from "@/lib/complaints";
 
 const MAX_REPORT_LENGTH = 5000;
 
 function isSameOrigin(request: NextRequest): boolean {
   return request.headers.get("origin") === new URL(request.url).origin;
+}
+
+export async function GET() {
+  try {
+    const admin = await getSignedInAdmin();
+    if (!admin) {
+      return NextResponse.json(
+        { error: "Sesi Anda telah berakhir. Silakan login kembali." },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    const complaints = await listComplaints();
+    return NextResponse.json(
+      { complaints },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Could not load admin complaints.", error);
+    return NextResponse.json(
+      { error: "Gagal memuat daftar pengaduan." },
+      { status: 503, headers: { "Cache-Control": "no-store" } }
+    );
+  }
 }
 
 export async function POST(request: NextRequest) {

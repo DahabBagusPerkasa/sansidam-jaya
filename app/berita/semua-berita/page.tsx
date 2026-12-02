@@ -1,8 +1,53 @@
+"use client";
+
 import Link from "next/link";
-import { news } from "../data";
+import { useEffect, useRef, useState } from "react";
+import type { NewsRecord } from "@/lib/news-types";
+import {
+  formatNewsDate,
+  isNewsVideo,
+  NewsLoadErrorPopup,
+  NewsMaintenanceOverlay,
+  usePublicNews,
+} from "../use-public-news";
 import styles from "./semua-berita.module.css";
 
 export default function SemuaBeritaPage() {
+  const {
+    news,
+    isLoading,
+    isRefreshing,
+    error,
+    isErrorDismissed,
+    hasLoadedData,
+    dismissError,
+  } = usePublicNews();
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [selectedNews, setSelectedNews] = useState<NewsRecord | null>(null);
+  const newsDialogRef = useRef<HTMLDialogElement | null>(null);
+  const categories = [...new Set(news.map((item) => item.kategori.trim()).filter(Boolean))]
+    .sort((left, right) => left.localeCompare(right, "id"));
+  const filteredNews =
+    selectedCategory === null
+      ? news
+      : news.filter((item) => item.kategori.trim() === selectedCategory);
+
+  useEffect(() => {
+    if (!selectedNews) return;
+
+    const dialog = newsDialogRef.current;
+    if (!dialog) return;
+
+    const previousOverflow = document.body.style.overflow;
+    dialog.showModal();
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      if (dialog.open) dialog.close();
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [selectedNews]);
+
   return (
     <main className={styles.page}>
       <header className={styles.hero}>
@@ -33,37 +78,158 @@ export default function SemuaBeritaPage() {
       </header>
 
       <div className="container">
-        <div className={styles.newsList}>
-          {news.map((item) => (
-            <article className={styles.newsCard} key={item.image}>
+        {categories.length > 0 && (
+          <nav className={styles.categoryFilters} aria-label="Filter berita berdasarkan kategori">
+            <button
+              type="button"
+              className={selectedCategory === null ? styles.activeFilter : ""}
+              aria-pressed={selectedCategory === null}
+              onClick={() => setSelectedCategory(null)}
+            >
+              Semua
+            </button>
+            {categories.map((category) => (
+              <button
+                type="button"
+                key={category}
+                className={selectedCategory === category ? styles.activeFilter : ""}
+                aria-pressed={selectedCategory === category}
+                onClick={() => setSelectedCategory(category)}
+              >
+                {category}
+              </button>
+            ))}
+          </nav>
+        )}
+        <div
+          className={styles.newsList}
+          aria-busy={isRefreshing}
+        >
+          {filteredNews.map((item) => (
+            <article className={styles.newsCard} key={item.id}>
+              <button
+                type="button"
+                className={styles.cardTrigger}
+                aria-label={`Buka berita: ${item.judul}`}
+                onClick={() => setSelectedNews(item)}
+              />
               <div
                 className={styles.newsImage}
-                role={item.title ? "img" : undefined}
-                aria-label={item.title ? `Dokumentasi: ${item.title}` : undefined}
-                aria-hidden={!item.title}
-                style={{
-                  backgroundImage: `url("/images/${item.image}")`,
-                }}
-              />
-              {item.title ? (
-                <>
-                  <div className={styles.newsContent}>
-                    <div className={styles.newsMeta}>
-                      <span className={styles.category}>KEGIATAN</span>
-                      <time>{item.date}</time>
-                    </div>
-                    <h2 className={styles.newsTitle}>{item.title}</h2>
-                    <span className={styles.cardDivider} aria-hidden="true" />
-                    <p className={styles.newsDescription}>
-                      {item["berita-lengkap"]}
-                    </p>
-                  </div>
-                </>
-              ) : null}
+                aria-hidden="true"
+              >
+                {item.mediaUrl ? (
+                  isNewsVideo(item) ? (
+                    <video
+                      src={item.mediaUrl}
+                      muted
+                      preload="metadata"
+                    />
+                  ) : (
+                    <img src={item.mediaUrl} alt="" />
+                  )
+                ) : (
+                  <span>Tanpa media</span>
+                )}
+              </div>
+              <div className={styles.newsContent}>
+                <div className={styles.newsMeta}>
+                  <span className={styles.category}>{item.kategori}</span>
+                  <time dateTime={item.tanggal_berita}>
+                    {formatNewsDate(item.tanggal_berita)}
+                  </time>
+                  {item.badge && (
+                    <span className={styles.badge}>{item.badge}</span>
+                  )}
+                </div>
+                <h2 className={styles.newsTitle}>{item.judul}</h2>
+                <span className={styles.cardDivider} aria-hidden="true" />
+                <p className={styles.newsDescription}>{item.isi}</p>
+              </div>
             </article>
           ))}
+          {isLoading && (
+            <p className={styles.listMessage} role="status">
+              Memuat berita...
+            </p>
+          )}
+          {hasLoadedData && news.length === 0 && (
+            <p className={styles.listMessage}>Belum ada berita yang ditampilkan.</p>
+          )}
+          {hasLoadedData &&
+            news.length > 0 &&
+            filteredNews.length === 0 && (
+              <p className={styles.listMessage}>
+                Tidak ada berita dalam kategori ini.
+              </p>
+            )}
+          {error && isErrorDismissed && (
+            <p className={styles.listMessage} role="alert">
+              Berita belum dapat dimuat. Sistem akan mencoba kembali otomatis.
+            </p>
+          )}
+          {isRefreshing && <NewsMaintenanceOverlay />}
         </div>
       </div>
+      {selectedNews && (
+        <dialog
+            ref={newsDialogRef}
+            className="news-modal"
+            aria-labelledby="all-news-modal-title"
+            onClose={() => setSelectedNews(null)}
+            onCancel={(event) => {
+              event.preventDefault();
+              newsDialogRef.current?.close();
+            }}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) {
+                newsDialogRef.current?.close();
+              }
+            }}
+        >
+            <button
+              type="button"
+              className="news-modal-close"
+              aria-label="Tutup berita"
+              autoFocus
+              onClick={() => newsDialogRef.current?.close()}
+            >
+              ×
+            </button>
+            {selectedNews.mediaUrl &&
+              (isNewsVideo(selectedNews) ? (
+                <video
+                  src={selectedNews.mediaUrl}
+                  controls
+                  playsInline
+                  className="news-modal-image"
+                  aria-label={`Video berita: ${selectedNews.judul}`}
+                />
+              ) : (
+                <img
+                  src={selectedNews.mediaUrl}
+                  alt={`Foto berita: ${selectedNews.judul}`}
+                  className="news-modal-image"
+                />
+              ))}
+            <div className="news-modal-content">
+              <div className={styles.modalMeta}>
+                <span className={styles.category}>{selectedNews.kategori}</span>
+                <time dateTime={selectedNews.tanggal_berita}>
+                  {formatNewsDate(selectedNews.tanggal_berita)}
+                </time>
+                {selectedNews.badge && (
+                  <span className={styles.badge}>{selectedNews.badge}</span>
+                )}
+              </div>
+              <h2 id="all-news-modal-title">{selectedNews.judul}</h2>
+              <p>{selectedNews.isi}</p>
+            </div>
+        </dialog>
+      )}
+      <NewsLoadErrorPopup
+        message={isErrorDismissed ? "" : error}
+        onClose={dismissError}
+      />
     </main>
   );
 }

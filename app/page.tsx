@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { news, publishedNews } from "./berita/data";
-
-const galleryPhotos = news.slice(0, 4);
-
-const heroImages = [
-  "/images/hero%201.jpg",
-  "/images/hero%202.jpg",
-  "/images/hero%203.jpg",
-];
+import type { NewsRecord } from "@/lib/news-types";
+import type { VisualContentRecord } from "@/lib/visual-content";
+import {
+  formatNewsDate,
+  isNewsVideo,
+  NewsLoadErrorPopup,
+  NewsMaintenanceOverlay,
+  usePublicNews,
+} from "./berita/use-public-news";
+import { usePublicVisualContent } from "./use-public-visual-content";
 
 const navigation = [
   { label: "Beranda", id: "beranda" },
@@ -21,15 +22,33 @@ const navigation = [
 ];
 
 export default function Home() {
+  const {
+    news: publishedNews,
+    isLoading: isLoadingPublishedNews,
+    isRefreshing: isRefreshingPublishedNews,
+    error: publishedNewsError,
+    isErrorDismissed: isPublishedNewsErrorDismissed,
+    hasLoadedData: hasLoadedPublishedNews,
+    dismissError: dismissPublishedNewsError,
+  } = usePublicNews("homepage");
+  const {
+    items: galleryPhotos,
+    isLoading: isLoadingGallery,
+    error: galleryError,
+  } = usePublicVisualContent("galeri");
+  const {
+    items: heroImages,
+    error: heroError,
+  } = usePublicVisualContent("hero");
+  const visibleGalleryPhotos = galleryPhotos.filter((photo) => photo.show);
   const [activeSlide, setActiveSlide] = useState(0);
   const [activeSection, setActiveSection] = useState("beranda");
   const [isScrolled, setIsScrolled] = useState(false);
-  const [selectedNews, setSelectedNews] = useState<
-    (typeof publishedNews)[number] | null
-  >(null);
-  const [selectedGalleryPhoto, setSelectedGalleryPhoto] = useState<
-    (typeof news)[number] | null
-  >(null);
+  const [selectedNews, setSelectedNews] = useState<NewsRecord | null>(null);
+  const [selectedGalleryPhoto, setSelectedGalleryPhoto] =
+    useState<VisualContentRecord | null>(null);
+  const currentHeroSlide =
+    heroImages.length > 0 ? activeSlide % heroImages.length : 0;
 
   const pointerStart = useRef<number | null>(null);
   const newsDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -69,12 +88,15 @@ export default function Home() {
 
   // HERO SLIDER AUTOPLAY
   useEffect(() => {
+    if (heroImages.length < 2) return;
     const interval = setInterval(() => {
-      setActiveSlide((current) => (current + 1) % heroImages.length);
+      setActiveSlide(
+        (current) => (current % heroImages.length + 1) % heroImages.length
+      );
     }, 3000);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [heroImages.length]);
 
   // NAVBAR ACTIVE SECTION
   useEffect(() => {
@@ -115,15 +137,17 @@ export default function Home() {
 
   // HERO SLIDER NAVIGATION
   const previousSlide = () => {
+    if (heroImages.length < 2) return;
     setActiveSlide(
-      (current) => (current - 1 + heroImages.length) % heroImages.length
+      (current) =>
+        (current % heroImages.length - 1 + heroImages.length) %
+        heroImages.length
     );
   };
 
   const nextSlide = () => {
-    setActiveSlide(
-      (current) => (current + 1) % heroImages.length
-    );
+    if (heroImages.length < 2) return;
+    setActiveSlide((current) => (current % heroImages.length + 1) % heroImages.length);
   };
 
   // HERO SLIDER SWIPE
@@ -155,7 +179,11 @@ export default function Home() {
       <header className={`navbar ${isScrolled ? "navbar-scrolled" : ""}`}>
         <div className="container nav-container">
 
-          <a href="#beranda" className="brand">
+          <a
+            href="#beranda"
+            className="brand"
+            data-admin-login-trigger
+          >
             <img
               src="/images/logo%201.png"
               alt="Logo Sansidam Jaya"
@@ -233,11 +261,11 @@ export default function Home() {
         <div className="hero-background">
           {heroImages.map((image, index) => (
             <img
-              key={image}
-              src={image}
+              key={image.id}
+              src={image.mediaUrl}
               alt={`Banner Sansidam Jaya ${index + 1}`}
               className={`hero-image ${
-                activeSlide === index ? "active" : ""
+                currentHeroSlide === index ? "active" : ""
               }`}
               draggable="false"
             />
@@ -261,6 +289,11 @@ export default function Home() {
             <br />
             Memperkuat Keamanan Digital.
           </p>
+          {heroError && (
+            <p className="hero-data-error" role="alert">
+              Banner belum dapat dimuat.
+            </p>
+          )}
 
           <a
             href="#profil"
@@ -281,12 +314,12 @@ export default function Home() {
           >
             {heroImages.map((image, index) => (
               <button
-                key={image}
+                key={image.id}
                 type="button"
                 aria-label={`Tampilkan banner ${index + 1}`}
-                aria-current={activeSlide === index}
+                aria-current={currentHeroSlide === index}
                 className={
-                  activeSlide === index ? "indicator-active" : ""
+                  currentHeroSlide === index ? "indicator-active" : ""
                 }
                 onClick={() => setActiveSlide(index)}
               />
@@ -479,35 +512,55 @@ export default function Home() {
 
           </div>
 
-          <div className="news-grid">
+          <div
+            className="news-grid"
+            aria-busy={isRefreshingPublishedNews}
+          >
 
-            {publishedNews.map((item, index) => (
-              <article className="news-card" key={item.image}>
+            {publishedNews.slice(0, 3).map((item, index) => (
+              <article className="news-card" key={item.id}>
                 <button
                   type="button"
                   className="news-card-trigger"
-                  aria-label={`Buka berita: ${item.title}`}
+                  aria-label={`Buka berita: ${item.judul}`}
                   onClick={() => setSelectedNews(item)}
                 />
 
-                <img
-                  src={`/images/${item.image}`}
-                  alt={`Foto berita ${index + 1}`}
-                  className="news-image"
-                />
+                {item.mediaUrl ? (
+                  isNewsVideo(item) ? (
+                    <video
+                      src={item.mediaUrl}
+                      muted
+                      preload="metadata"
+                      aria-label={`Video berita ${index + 1}`}
+                      className="news-image"
+                    />
+                  ) : (
+                    <img
+                      src={item.mediaUrl}
+                      alt={`Foto berita ${index + 1}`}
+                      className="news-image"
+                    />
+                  )
+                ) : (
+                  <div className="news-image news-image-placeholder">
+                    Tanpa media
+                  </div>
+                )}
 
                 <div className="news-content">
 
                   <span className="news-date">
-                    <img
-                      src="/images/calendar-icon.png"
-                      alt=""
-                      className="calendar-icon"
-                    />
-                    {item.date}
+                    {formatNewsDate(item.tanggal_berita)}
                   </span>
+                  <div className="news-labels">
+                    <span className="news-category">{item.kategori}</span>
+                    {item.badge && (
+                      <span className="news-badge">{item.badge}</span>
+                    )}
+                  </div>
 
-                  <h3>{item.title}</h3>
+                  <h3>{item.judul}</h3>
 
                   <span className="news-card-arrow" aria-hidden="true">
                     <img
@@ -521,6 +574,24 @@ export default function Home() {
 
               </article>
             ))}
+
+            {hasLoadedPublishedNews &&
+              publishedNews.length === 0 && (
+                <p className="news-empty">
+                  Belum ada berita yang ditampilkan.
+                </p>
+              )}
+            {isRefreshingPublishedNews && <NewsMaintenanceOverlay />}
+            {isLoadingPublishedNews && (
+              <p className="news-empty" role="status">
+                Memuat berita...
+              </p>
+            )}
+            {publishedNewsError && isPublishedNewsErrorDismissed && (
+              <p className="news-empty" role="alert">
+                Berita belum dapat dimuat. Sistem akan mencoba kembali otomatis.
+              </p>
+            )}
 
           </div>
 
@@ -549,25 +620,45 @@ export default function Home() {
             ×
           </button>
 
-          <img
-            src={`/images/${selectedNews.image}`}
-            alt={`Foto lengkap: ${selectedNews.title}`}
-            className="news-modal-image"
-          />
+          {selectedNews.mediaUrl &&
+            (isNewsVideo(selectedNews) ? (
+              <video
+                src={selectedNews.mediaUrl}
+                controls
+                playsInline
+                className="news-modal-image"
+                aria-label={`Video berita: ${selectedNews.judul}`}
+              />
+            ) : (
+              <img
+                src={selectedNews.mediaUrl}
+                alt={`Foto lengkap: ${selectedNews.judul}`}
+                className="news-modal-image"
+              />
+            ))}
 
           <div className="news-modal-content">
-            <time className="news-date">{selectedNews.date}</time>
-            <h2 id="news-modal-title">{selectedNews.title}</h2>
-            <p>{selectedNews["berita-lengkap"]}</p>
+            <time
+              className="news-date"
+              dateTime={selectedNews.tanggal_berita}
+            >
+              {formatNewsDate(selectedNews.tanggal_berita)}
+            </time>
+            <h2 id="news-modal-title">{selectedNews.judul}</h2>
+            <p>{selectedNews.isi}</p>
           </div>
         </dialog>
       )}
+      <NewsLoadErrorPopup
+        message={isPublishedNewsErrorDismissed ? "" : publishedNewsError}
+        onClose={dismissPublishedNewsError}
+      />
 
       {selectedGalleryPhoto && (
         <dialog
           ref={galleryDialogRef}
           className="gallery-modal"
-          aria-label={`Foto galeri: ${selectedGalleryPhoto.title}`}
+          aria-label={selectedGalleryPhoto.name || "Dokumentasi kegiatan Sansidam Jaya"}
           onClose={() => setSelectedGalleryPhoto(null)}
           onCancel={(event) => {
             event.preventDefault();
@@ -595,8 +686,8 @@ export default function Home() {
             ×
           </button>
           <img
-            src={`/images/${selectedGalleryPhoto.image}`}
-            alt={selectedGalleryPhoto.title}
+            src={selectedGalleryPhoto.mediaUrl}
+            alt={selectedGalleryPhoto.name || "Dokumentasi kegiatan Sansidam Jaya"}
             className="gallery-modal-image"
           />
         </dialog>
@@ -630,21 +721,38 @@ export default function Home() {
 
           <div className="gallery-grid">
 
-            {galleryPhotos.map((photo, index) => (
+            {visibleGalleryPhotos.slice(0, 4).map((photo, index) => (
               <button
-                key={photo.image}
+                key={photo.id}
                 type="button"
                 className="gallery-image-trigger"
-                aria-label={`Perbesar foto ${index + 1}: ${photo.title}`}
+                aria-label={`Perbesar ${photo.name || `dokumentasi kegiatan ${index + 1}`}`}
                 onClick={() => setSelectedGalleryPhoto(photo)}
               >
                 <img
-                  src={`/images/${photo.image}`}
-                  alt={photo.title}
+                  src={photo.mediaUrl}
+                  alt={photo.name || `Dokumentasi kegiatan ${index + 1}`}
                   className="gallery-image"
                 />
               </button>
             ))}
+            {isLoadingGallery && (
+              <p className="gallery-data-message" role="status">
+                Memuat galeri...
+              </p>
+            )}
+            {!isLoadingGallery &&
+              !galleryError &&
+              visibleGalleryPhotos.length === 0 && (
+              <p className="gallery-data-message">
+                Belum ada foto galeri yang ditambahkan.
+              </p>
+              )}
+            {galleryError && (
+              <p className="gallery-data-message" role="alert">
+                Galeri belum dapat dimuat.
+              </p>
+            )}
 
           </div>
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import type { AdminRecord, AdminRole, AdminSessionRow } from "@/lib/admin-auth";
 import { ADMIN_SESSION_DAYS } from "@/lib/admin-auth-constants";
+import type { ActionPopupNotice } from "../action-popup";
 import styles from "./super-admin-dashboard.module.css";
 
 type ActiveTab = "tracking" | "users";
@@ -77,10 +78,12 @@ export default function SuperAdminDashboard({
   currentUserEmail,
   currentSessionId,
   onSessionEnded,
+  showPopup,
 }: {
   currentUserEmail: string;
   currentSessionId: string;
   onSessionEnded: () => void;
+  showPopup: (notice: ActionPopupNotice) => void;
 }) {
   const [activeTab, setActiveTab] = useState<ActiveTab>("tracking");
   const [sessionFilter, setSessionFilter] = useState<SessionFilter>("all");
@@ -90,7 +93,6 @@ export default function SuperAdminDashboard({
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [feedbackMessage, setFeedbackMessage] = useState("");
   const [endingSessionId, setEndingSessionId] = useState<string | null>(null);
   const [deletingEmail, setDeletingEmail] = useState<string | null>(null);
 
@@ -100,7 +102,6 @@ export default function SuperAdminDashboard({
   const [formRole, setFormRole] = useState<AdminRole>("admin");
   const [formPassword, setFormPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [formError, setFormError] = useState("");
   const [isSavingUser, setIsSavingUser] = useState(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
@@ -141,18 +142,20 @@ export default function SuperAdminDashboard({
     setUsers(result.users);
   }, [onSessionEnded]);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (): Promise<boolean> => {
     setIsRefreshing(true);
     setErrorMessage("");
 
     try {
       await Promise.all([loadSessions(), loadUsers()]);
+      return true;
     } catch (error) {
       setErrorMessage(
         error instanceof Error
           ? error.message
           : "Terjadi kesalahan saat memuat data."
       );
+      return false;
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -245,7 +248,6 @@ export default function SuperAdminDashboard({
     setFormRole("admin");
     setFormPassword("");
     setShowPassword(false);
-    setFormError("");
   };
 
   const openEditModal = (user: AdminRecord) => {
@@ -255,13 +257,11 @@ export default function SuperAdminDashboard({
     setFormRole(user.role);
     setFormPassword("");
     setShowPassword(false);
-    setFormError("");
   };
 
   const closeModal = () => {
     if (isSavingUser) return;
     setModalState({ mode: "closed" });
-    setFormError("");
     setFormPassword("");
   };
 
@@ -279,8 +279,6 @@ export default function SuperAdminDashboard({
     if (modalState.mode === "closed") return;
 
     setIsSavingUser(true);
-    setFormError("");
-    setFeedbackMessage("");
 
     try {
       const isEdit = modalState.mode === "edit";
@@ -317,30 +315,29 @@ export default function SuperAdminDashboard({
 
       setModalState({ mode: "closed" });
       setFormPassword("");
-      setFeedbackMessage(
-        isEdit
+      showPopup({
+        kind: "success",
+        title: isEdit ? "Data user diperbarui" : "User ditambahkan",
+        message: isEdit
           ? `Data user ${formNama.trim()} berhasil diperbarui.`
-          : `User ${formNama.trim()} berhasil ditambahkan.`
-      );
+          : `User ${formNama.trim()} berhasil ditambahkan.`,
+      });
       await loadAll();
     } catch (error) {
-      setFormError(
-        error instanceof Error ? error.message : "Gagal menyimpan data user."
-      );
+      showPopup({
+        kind: "error",
+        title: "Perubahan user gagal",
+        message:
+          error instanceof Error ? error.message : "Gagal menyimpan data user.",
+      });
     } finally {
       setIsSavingUser(false);
     }
   };
 
-  const handleDeleteUser = async (user: AdminRecord) => {
-    const confirmed = window.confirm(
-      `Hapus akun "${user.nama}" (${user.email})? Sesi aktif milik user ini juga akan dihentikan.`
-    );
-    if (!confirmed) return;
-
+  const deleteUser = async (user: AdminRecord) => {
     setDeletingEmail(user.email);
     setErrorMessage("");
-    setFeedbackMessage("");
 
     try {
       const response = await fetch("/api/super-admin/users", {
@@ -359,26 +356,38 @@ export default function SuperAdminDashboard({
         throw new Error(result.error || "Gagal menghapus user.");
       }
 
-      setFeedbackMessage(`User ${user.nama} berhasil dihapus.`);
+      showPopup({
+        kind: "success",
+        title: "User dihapus",
+        message: `User ${user.nama} dan sesi aktifnya berhasil dihapus.`,
+      });
       await loadAll();
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Gagal menghapus user."
-      );
+      showPopup({
+        kind: "error",
+        title: "User belum dihapus",
+        message:
+          error instanceof Error ? error.message : "Gagal menghapus user.",
+      });
     } finally {
       setDeletingEmail(null);
     }
   };
 
-  const handleTerminateSession = async (session: AdminSessionRow) => {
-    const confirmed = window.confirm(
-      `Akhiri sesi login milik "${session.user_nama}"?`
-    );
-    if (!confirmed) return;
+  const confirmDeleteUser = (user: AdminRecord) => {
+    showPopup({
+      kind: "confirm",
+      title: "Hapus akun pengelola?",
+      message: `Hapus akun "${user.nama}" (${user.email})? Sesi aktifnya juga akan dihentikan.`,
+      confirmLabel: "Hapus akun",
+      icon: "trash",
+      onConfirm: () => void deleteUser(user),
+    });
+  };
 
+  const terminateSession = async (session: AdminSessionRow) => {
     setEndingSessionId(session.id);
     setErrorMessage("");
-    setFeedbackMessage("");
 
     try {
       const response = await fetch("/api/super-admin/sessions", {
@@ -397,15 +406,32 @@ export default function SuperAdminDashboard({
         throw new Error(result.error || "Gagal mengakhiri sesi.");
       }
 
-      setFeedbackMessage(`Sesi login ${session.user_nama} telah diakhiri.`);
+      showPopup({
+        kind: "success",
+        title: "Sesi diakhiri",
+        message: `Sesi login ${session.user_nama} telah diakhiri.`,
+      });
       await loadSessions();
     } catch (error) {
-      setErrorMessage(
-        error instanceof Error ? error.message : "Gagal mengakhiri sesi."
-      );
+      showPopup({
+        kind: "error",
+        title: "Sesi belum diakhiri",
+        message:
+          error instanceof Error ? error.message : "Gagal mengakhiri sesi.",
+      });
     } finally {
       setEndingSessionId(null);
     }
+  };
+
+  const confirmTerminateSession = (session: AdminSessionRow) => {
+    showPopup({
+      kind: "confirm",
+      title: "Akhiri sesi login?",
+      message: `Sesi login milik "${session.user_nama}" akan dihentikan.`,
+      confirmLabel: "Akhiri sesi",
+      onConfirm: () => void terminateSession(session),
+    });
   };
 
   return (
@@ -429,19 +455,6 @@ export default function SuperAdminDashboard({
           <small>Auto logout otomatis setelah kedaluwarsa</small>
         </article>
       </div>
-
-      {feedbackMessage && (
-        <div className={styles.successBanner} role="status" aria-live="polite">
-          <span>{feedbackMessage}</span>
-          <button
-            type="button"
-            aria-label="Tutup pesan"
-            onClick={() => setFeedbackMessage("")}
-          >
-            ×
-          </button>
-        </div>
-      )}
 
       {errorMessage && (
         <div className={styles.errorBanner} role="alert">
@@ -483,7 +496,17 @@ export default function SuperAdminDashboard({
         <button
           type="button"
           className={styles.refreshButton}
-          onClick={() => void loadAll()}
+          onClick={() =>
+            void loadAll().then((succeeded) => {
+              if (succeeded) {
+                showPopup({
+                  kind: "success",
+                  title: "Data diperbarui",
+                  message: "Data sesi dan akun sudah dimuat ulang.",
+                });
+              }
+            })
+          }
           disabled={isRefreshing || isLoading}
         >
           {isRefreshing ? "Menyegarkan..." : "Muat ulang"}
@@ -637,7 +660,7 @@ export default function SuperAdminDashboard({
                               type="button"
                               className={styles.dangerGhostBtn}
                               disabled={endingSessionId === row.id}
-                              onClick={() => void handleTerminateSession(row)}
+                              onClick={() => confirmTerminateSession(row)}
                             >
                               {endingSessionId === row.id
                                 ? "Mengakhiri..."
@@ -765,7 +788,7 @@ export default function SuperAdminDashboard({
                                   ? "Akun yang sedang dipakai tidak dapat dihapus"
                                   : `Hapus ${user.nama}`
                               }
-                              onClick={() => void handleDeleteUser(user)}
+                              onClick={() => confirmDeleteUser(user)}
                             >
                               {deletingEmail === user.email
                                 ? "Menghapus..."
@@ -881,12 +904,6 @@ export default function SuperAdminDashboard({
                   {showPassword ? "Sembunyikan" : "Lihat"}
                 </button>
               </div>
-
-              {formError && (
-                <p className={styles.formError} role="alert">
-                  {formError}
-                </p>
-              )}
 
               <div className={styles.modalFooter}>
                 <button

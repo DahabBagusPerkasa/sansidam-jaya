@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   ADMIN_CHALLENGE_COOKIE,
+  ADMIN_DEVICE_COOKIE,
   ADMIN_SESSION_COOKIE,
+  AdminDeviceLimitError,
   createAdminSession,
   getSupabaseAuthConfig,
   lookupAdminByEmail,
   readChallengeToken,
+  resolveAdminDeviceIdentity,
 } from "@/lib/admin-auth";
 import {
+  ADMIN_DEVICE_SECONDS,
   ADMIN_OTP_LENGTH,
   ADMIN_SESSION_SECONDS,
 } from "@/lib/admin-auth-constants";
@@ -108,10 +112,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const device = resolveAdminDeviceIdentity(
+      request.cookies.get(ADMIN_DEVICE_COOKIE)?.value
+    );
     const createdSession = await createAdminSession({
       email: records[0].email,
       nama: records[0].nama,
       role: records[0].role,
+      deviceIdHash: device.deviceIdHash,
       userAgent: request.headers.get("user-agent"),
       ipAddress: getClientIp(request),
     });
@@ -130,6 +138,13 @@ export async function POST(request: NextRequest) {
         maxAge: ADMIN_SESSION_SECONDS,
       }
     );
+    nextResponse.cookies.set(ADMIN_DEVICE_COOKIE, device.cookieValue, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: ADMIN_DEVICE_SECONDS,
+    });
     nextResponse.cookies.set(ADMIN_CHALLENGE_COOKIE, "", {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
@@ -140,6 +155,20 @@ export async function POST(request: NextRequest) {
     return nextResponse;
   } catch (error) {
     console.error("Could not verify admin OTP.", error);
+    if (error instanceof AdminDeviceLimitError) {
+      const response = NextResponse.json(
+        { error: error.message },
+        { status: 409 }
+      );
+      response.cookies.set(ADMIN_CHALLENGE_COOKIE, "", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 0,
+      });
+      return response;
+    }
     const errorMessage =
       error instanceof Error && error.message.includes("admin_sessions")
         ? error.message

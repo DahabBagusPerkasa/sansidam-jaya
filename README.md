@@ -1,31 +1,82 @@
 # Sansidam Jaya
 
-Website Sansidam Jaya berbasis Next.js. Area pengelola saat ini berupa halaman kosong yang hanya dapat dibuka dengan sesi Supabase Auth yang sah.
+<p align="center">
+  <img src="public/images/logo%201.png" alt="Logo Sansidam Jaya" width="140">
+</p>
+
+Website Sansidam Jaya untuk informasi publik, berita, galeri, dan layanan pengaduan, dengan area pengelola terpisah untuk Admin dan Super-admin.
+
+## Struktur project
+
+```text
+app/
+├── (admin)/               # Workspace, dashboard, dan pengelolaan konten
+├── api/                   # Route handler autentikasi dan data
+├── berita/                # Daftar berita publik
+├── galeri/                # Daftar galeri publik
+├── admin-access.tsx       # Dialog login tersembunyi
+├── complaint-widget.tsx   # Form pengaduan publik
+├── layout.tsx             # Layout dan komponen global
+└── page.tsx               # Beranda
+lib/
+├── admin-auth.ts          # Verifikasi pengelola dan sesi
+├── complaints.ts          # Akses data pengaduan
+├── news.ts                # Akses data berita
+├── storage-media.ts       # Integrasi Supabase Storage
+└── visual-content.ts      # Akses galeri dan hero
+public/
+└── images/                # Logo, ikon, dan aset gambar
+package.json               # Dependensi dan perintah project
+next.config.ts             # Konfigurasi Next.js
+```
+
+## Teknologi
+
+- Next.js 16 dengan App Router dan React 19
+- TypeScript
+- CSS Modules dan stylesheet global
+- Supabase: PostgreSQL, Auth, REST API, dan Storage
+- ESLint
+
+## Fitur
+
+- Beranda dan halaman semua-berita serta semua-galeri.
+- Pengelolaan berita, galeri, hero, sesi, dan pengaduan dari workspace Admin/Super-admin.
+- Form pengaduan untuk pengunjung.
+- Login pengelola tersembunyi dengan verifikasi password dan kode OTP email.
+- Dialog login dapat dibuka dengan urutan tombol **A**, **D**, **M** di keyboard, atau mengetuk logo beranda **5 kali dalam 2,5 detik** di ponsel.
 
 ## Login pengelola
 
-Login tersembunyi dibuka dengan menekan **A**, **D**, dan **M** berurutan. Nama dan role diverifikasi di server terhadap tabel `public.user`; Supabase Auth mengirimkan OTP ke email pada baris tersebut. Sesi disimpan dalam cookie `HttpOnly`, dan akses `/admin` maupun `/super-admin` selalu diverifikasi kembali di server.
+Pada langkah awal login, nama dan password diperiksa di server terhadap tabel `public.user`. Role tidak dipilih di form: role dan email ditentukan dari data yang cocok, lalu Supabase Auth mengirimkan OTP ke email terdaftar. Kode OTP terdiri dari 8 digit dan berlaku 3 menit. Setelah verifikasi, role dari database menentukan tujuan `/admin` atau `/super-admin`. Sesi disimpan dalam cookie `HttpOnly`, dan akses halaman pengelola diverifikasi kembali di server.
 
 ### Konfigurasi lokal
 
-1. Salin `.env.example` menjadi `.env.local`.
-2. Isi `SUPABASE_ANON_KEY` dan `SUPABASE_SERVICE_ROLE_KEY` dari Supabase Dashboard → Project Settings → API. **Jangan** beri awalan `NEXT_PUBLIC_` pada service-role key dan jangan pernah memasukkannya ke kode browser.
-3. Isi `ADMIN_CHALLENGE_SECRET` dengan secret acak minimal 32 karakter. Contoh membuatnya di Node.js:
+1. Buat file `.env.local` di root project dan isi variabel yang diperlukan:
 
-   ```powershell
-   node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+   ```env
+   SUPABASE_URL=
+   SUPABASE_ANON_KEY=
+   SUPABASE_SERVICE_ROLE_KEY=
+   ADMIN_CHALLENGE_SECRET=
    ```
 
-4. Pastikan tabel `public.user` mempunyai kolom `nama` (text), `role` (text), `email` (text), dan `password` (text), dengan role tepat `admin` atau `super-admin`. Hindari baris nama/email ganda serta gunakan email dalam huruf kecil.
-5. Jalankan `npm run dev`.
+   Ambil Project URL dan API keys dari dashboard Supabase. `SUPABASE_URL` sebaiknya berisi Project URL, bukan URL endpoint tabel REST. `ADMIN_CHALLENGE_SECRET` harus berupa nilai acak minimal 32 karakter. Jangan tulis nilai konfigurasi atau kredensial ke README, source code, atau commit. File `.env.local` diabaikan Git. `SUPABASE_SERVICE_ROLE_KEY` hanya digunakan di server; jangan beri awalan `NEXT_PUBLIC_` atau kirimkan ke browser.
+2. Pastikan tabel `public.user` mempunyai kolom `nama` (text), `role` (text), `email` (text), dan `password` (text), dengan role tepat `admin` atau `super-admin`. Hindari baris nama/email ganda serta gunakan email dalam huruf kecil.
+3. Instal dependensi dan jalankan project:
+
+   ```powershell
+   npm.cmd install
+   npm.cmd run dev
+   ```
 
 ### Pengaturan Supabase yang wajib
 
 - Aktifkan provider **Email** pada Authentication. Jika alamat admin belum ada di Auth, izinkan pendaftaran Email atau buat akun Auth untuk alamat tersebut terlebih dahulu. Akun Auth tanpa baris yang cocok di `public.user` tetap tidak memperoleh akses panel.
 - Atur panjang **Email OTP** menjadi **8 digit** dan masa berlakunya **180 detik**. Aplikasi menolak challenge setelah 3 menit.
-- Gunakan template tunggal di [docs/supabase-email-otp-template.html](./docs/supabase-email-otp-template.html) pada Authentication → Email Templates. Ganti `YOUR-PRODUCTION-DOMAIN` dengan domain website produksi Anda, tanpa `https://` di dalam placeholder tersebut; hasil URL gambar harus langsung membuka file PNG. `https://vercel.app` bukan alamat gambar.
+- Atur template email OTP pada Authentication → Email Templates di Supabase Dashboard. Gunakan placeholder token OTP Supabase (`{{ .Token }}`) dan periksa hasil kirim di inbox serta folder spam. Template email dikelola di dashboard Supabase, bukan sebagai file project.
 - Subject email di Supabase: `[Sansidam Jaya] Kode verifikasi akses pengelola`.
-- Email client tidak mengizinkan tombol JavaScript untuk menyalin kode atau countdown yang berjalan. Template menampilkan OTP sebagai teks mudah dipilih/disalin dan menyatakan masa berlaku; server Supabase tetap mengatur TTL 180 detik. Di halaman login, tempel kode ke kolom OTP; kolom menerima paste 8 digit.
+- Email client tidak mengizinkan tombol JavaScript untuk menyalin kode atau countdown yang berjalan. Buat kode mudah dibaca/disalin dan sertakan pemberitahuan masa berlakunya; server Supabase tetap mengatur TTL 180 detik. Di halaman login, tempel kode ke kolom OTP; kolom menerima paste 8 digit.
 
 - Gunakan SMTP tepercaya untuk pengiriman email produksi. Atur rate limit Auth dan proteksi rate-limit/WAF di hosting sebelum membuka layanan ke publik. Jangan aktifkan CAPTCHA Auth Supabase sebelum token CAPTCHA diintegrasikan ke form login; CAPTCHA yang aktif tanpa token akan membuat permintaan OTP ditolak.
 - SMTP bawaan Supabase hanya dapat mengirim ke alamat anggota organisasi dan memiliki batas kirim rendah. Untuk mengirim ke email admin lain, buka **Authentication → SMTP Settings**, aktifkan Custom SMTP, lalu isi host, port, user, password, sender email, dan sender name dari penyedia email. Pastikan sender/domain diverifikasi dan SPF/DKIM aktif. Jangan masukkan kredensial SMTP ke `.env.local` project ini; simpan di Dashboard Supabase.
@@ -50,7 +101,9 @@ Login tersembunyi dibuka dengan menekan **A**, **D**, dan **M** berurutan. Nama 
   ```
 
   Jika log menyebut `gomail`/SMTP, periksa host, port, kredensial, sender, dan limit penyedia email. Jika log menyebut trigger, constraint, atau SQLSTATE, perbaiki objek database yang disebut sebelum mencoba OTP lagi.
-- Aktifkan RLS pada `public.user` serta buat tabel `public.admin_sessions` untuk sesi login 5 hari dan tracking login Super-admin. Endpoint aplikasi memakai service-role key yang hanya berada di server, jadi browser tidak perlu kebijakan baca. Jalankan SQL berikut di Supabase SQL Editor:
+- Aktifkan RLS pada `public.user` serta buat tabel `public.admin_sessions` untuk sesi login 5 hari dan tracking login Super-admin. Maksimal dua browser/perangkat dapat aktif untuk satu akun; login dari perangkat ketiga ditolak sampai sesi lama berakhir atau ditutup oleh Super-admin. Sesi terikat pada cookie perangkat HttpOnly, bukan hanya cookie sesi. Endpoint aplikasi memakai service-role key yang hanya berada di server, jadi browser tidak perlu kebijakan baca. Jalankan SQL berikut di Supabase SQL Editor:
+
+  Catatan: pembaruan ini menonaktifkan sesi aktif lama yang belum memiliki identitas perangkat. Setelah menjalankan SQL, admin perlu login ulang. Cookie perangkat bertahan saat logout; jika cookie dihapus atau browser diganti, browser tersebut dihitung sebagai perangkat baru.
 
   ```sql
   ALTER TABLE public."user" ENABLE ROW LEVEL SECURITY;
@@ -69,13 +122,98 @@ Login tersembunyi dibuka dengan menekan **A**, **D**, dan **M** berurutan. Nama 
     expires_at timestamptz NOT NULL,
     logout_at timestamptz NULL,
     user_agent text NULL,
-    ip_address text NULL
+    ip_address text NULL,
+    device_id_hash text NULL
   );
+
+  ALTER TABLE public.admin_sessions
+    ADD COLUMN IF NOT EXISTS device_id_hash text NULL;
+
+  UPDATE public.admin_sessions
+  SET is_active = false,
+      logout_at = COALESCE(logout_at, now())
+  WHERE is_active = true
+    AND device_id_hash IS NULL;
 
   CREATE INDEX IF NOT EXISTS admin_sessions_login_at_idx
     ON public.admin_sessions (login_at DESC);
   CREATE INDEX IF NOT EXISTS admin_sessions_active_idx
     ON public.admin_sessions (is_active, expires_at);
+
+  CREATE OR REPLACE FUNCTION public.create_admin_session_for_device(
+    p_id uuid,
+    p_token_hash text,
+    p_device_id_hash text,
+    p_user_email text,
+    p_user_nama text,
+    p_user_role text,
+    p_expires_at timestamptz,
+    p_user_agent text,
+    p_ip_address text
+  )
+  RETURNS boolean
+  LANGUAGE plpgsql
+  SECURITY DEFINER
+  SET search_path = ''
+  AS $function$
+  DECLARE
+    active_device_count integer;
+  BEGIN
+    IF p_user_role NOT IN ('admin', 'super-admin') THEN
+      RAISE EXCEPTION 'Invalid admin role';
+    END IF;
+
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtext(pg_catalog.lower(p_user_email))
+    );
+
+    UPDATE public.admin_sessions
+    SET is_active = false,
+        logout_at = COALESCE(logout_at, pg_catalog.now())
+    WHERE pg_catalog.lower(user_email) = pg_catalog.lower(p_user_email)
+      AND is_active = true
+      AND expires_at <= pg_catalog.now();
+
+    UPDATE public.admin_sessions
+    SET is_active = false,
+        logout_at = pg_catalog.now()
+    WHERE pg_catalog.lower(user_email) = pg_catalog.lower(p_user_email)
+      AND device_id_hash = p_device_id_hash
+      AND is_active = true;
+
+    SELECT count(DISTINCT device_id_hash)
+    INTO active_device_count
+    FROM public.admin_sessions
+    WHERE pg_catalog.lower(user_email) = pg_catalog.lower(p_user_email)
+      AND is_active = true
+      AND logout_at IS NULL
+      AND expires_at > pg_catalog.now()
+      AND device_id_hash IS NOT NULL;
+
+    IF active_device_count >= 2 THEN
+      RETURN false;
+    END IF;
+
+    INSERT INTO public.admin_sessions (
+      id, token_hash, device_id_hash, user_email, user_nama, user_role,
+      is_active, login_at, last_seen_at, expires_at, logout_at, user_agent,
+      ip_address
+    ) VALUES (
+      p_id, p_token_hash, p_device_id_hash, p_user_email, p_user_nama,
+      p_user_role, true, pg_catalog.now(), pg_catalog.now(), p_expires_at,
+      NULL, p_user_agent, p_ip_address
+    );
+
+    RETURN true;
+  END;
+  $function$;
+
+  REVOKE ALL ON FUNCTION public.create_admin_session_for_device(
+    uuid, text, text, text, text, text, timestamptz, text, text
+  ) FROM PUBLIC, anon, authenticated;
+  GRANT EXECUTE ON FUNCTION public.create_admin_session_for_device(
+    uuid, text, text, text, text, text, timestamptz, text, text
+  ) TO service_role;
 
   ALTER TABLE public.admin_sessions ENABLE ROW LEVEL SECURITY;
   REVOKE ALL ON TABLE public.admin_sessions FROM PUBLIC, anon, authenticated;
@@ -85,29 +223,99 @@ Login tersembunyi dibuka dengan menekan **A**, **D**, dan **M** berurutan. Nama 
 - Jangan tambahkan tabel `public.user` ke Realtime/publication. Data email dan daftar admin tidak perlu dikirim ke browser.
 - OTP Supabase dapat membuat identitas Auth ketika email belum pernah login. Hak akses panel tetap dibatasi oleh kecocokan email dan role pada `public.user`; akun Auth saja tidak memberikan akses.
 
+## Berita
+
+Berita dikelola dari area admin dan super-admin menggunakan tabel `public.berita`. Kedua role dapat menambah, mengubah, dan menghapus berita. Semua baris ditampilkan di halaman Semua Berita; `show = true` juga menampilkan berita tersebut di beranda, sedangkan `show = false` berarti hanya tampil di halaman Semua Berita. `kategori` menjadi kategori berita yang dapat difilter di halaman Semua Berita, dan `badge` adalah label opsional seperti “Trending” atau “Hot”. Kolom `konten` menyimpan path objek media di bucket `konten-berita` (contoh `berita-1.jpg`), bukan isi file.
+
+Aktifkan RLS dan batasi akses tabel ke server aplikasi. Endpoint server menggunakan `SUPABASE_SERVICE_ROLE_KEY`; key tersebut harus tetap rahasia dan tidak memerlukan policy untuk `anon`/`authenticated`. Jalankan di SQL Editor:
+
+```sql
+ALTER TABLE public.berita ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.berita FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.berita TO service_role;
+
+DO $$
+DECLARE
+  sequence_name regclass;
+BEGIN
+  sequence_name := pg_get_serial_sequence('public.berita', 'id')::regclass;
+  IF sequence_name IS NOT NULL THEN
+    EXECUTE format(
+      'GRANT USAGE, SELECT ON SEQUENCE %s TO service_role',
+      sequence_name
+    );
+  END IF;
+END
+$$;
+```
+
+Pastikan bucket `konten-berita` tetap **Public** agar media dapat ditampilkan di halaman publik. Unggahan dilakukan server-side dengan service-role key; jangan memberi hak upload ke `anon`/`authenticated` atau menaruh service-role key di browser. Batas bucket harus mengizinkan PNG, JPEG, dan MP4 dengan ukuran maksimum 30 MB. Tidak perlu mengaktifkan Realtime untuk `public.berita`.
+
+## Galeri dan banner hero
+
+Admin dan Super-admin dapat mengelola foto galeri dan gambar slider hero dari area pengelola. Aplikasi menggunakan `public.galeri(id, konten, nama, show, created_at)` dan `public.hero(id, hero, created_at)`, dengan `id` auto-increment dan `created_at` default `now()`. Kolom `konten`/`hero` menyimpan path objek di bucket terkait. `nama` menjadi judul foto di halaman semua-galeri, sedangkan `show` menentukan apakah foto juga ditampilkan di beranda. Nilai `show=false` tetap terlihat di semua-galeri. Gambar publik diambil dari database; unggahan gambar melalui server aplikasi.
+
+Aktifkan RLS, cabut akses browser, dan beri hak ke `service_role`:
+
+```sql
+ALTER TABLE public.galeri ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.hero ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.galeri ALTER COLUMN created_at SET DEFAULT now();
+ALTER TABLE public.hero ALTER COLUMN created_at SET DEFAULT now();
+ALTER TABLE public.galeri ADD COLUMN IF NOT EXISTS nama text;
+ALTER TABLE public.galeri
+  ADD COLUMN IF NOT EXISTS show boolean NOT NULL DEFAULT true;
+REVOKE ALL ON TABLE public.galeri, public.hero FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.galeri, public.hero TO service_role;
+
+DO $$
+DECLARE
+  table_name text;
+  sequence_name regclass;
+BEGIN
+  FOREACH table_name IN ARRAY ARRAY['galeri', 'hero'] LOOP
+    sequence_name :=
+      pg_get_serial_sequence(format('public.%I', table_name), 'id')::regclass;
+    IF sequence_name IS NOT NULL THEN
+      EXECUTE format(
+        'GRANT USAGE, SELECT ON SEQUENCE %s TO service_role',
+        sequence_name
+      );
+    END IF;
+  END LOOP;
+END
+$$;
+```
+
+Pastikan bucket `konten-galeri` dan `hero` sudah dibuat sebagai **Public**, mengizinkan PNG, JPEG, dan WebP, dengan batas unggahan maksimal 30 MB. Bucket public membuat objek dapat dibaca pengunjung; upload tetap hanya dilakukan server dengan `SUPABASE_SERVICE_ROLE_KEY`. Tidak perlu membuka policy upload Storage untuk `anon`/`authenticated` atau mengaktifkan Realtime; halaman publik memeriksa perubahan berkala.
+
 ## Pengaduan layanan
 
-Tombol **Pengaduan** di pojok halaman membuka formulir untuk pengunjung. Laporan dikirim ke endpoint server, lalu disimpan ke `public.pengaduan` sebagai `laporan` (text) dan `task` (boolean, nilai awal `false`). Service-role key tidak pernah dikirim ke browser. Pengunjung tidak diberi akses baca ke isi tabel.
+Tombol **Pengaduan** di pojok halaman membuka formulir untuk pengunjung. Laporan dikirim ke endpoint server, lalu disimpan ke `public.pengaduan` sebagai `laporan` (text) dan `task` (boolean, nilai awal `false`). `task=false` berarti belum dibaca; `task=true` berarti sudah dibaca. Area Admin dan Super-admin menampilkan daftar pengaduan dan dapat mengubah statusnya. Pembacaan dan perubahan status hanya dilakukan server setelah sesi pengelola terverifikasi; service-role key tidak pernah dikirim ke browser. Pastikan tabel memiliki primary key unik `id`.
 
-Pastikan tabel `public.pengaduan` memiliki kolom `laporan` bertipe `text` dan `task` bertipe `boolean` (opsional: default `false`). Aktifkan RLS, cabut hak akses publik, lalu izinkan service role melakukan insert:
+Pastikan tabel `public.pengaduan` memiliki kolom `laporan` bertipe `text` dan `task` bertipe `boolean` (opsional: default `false`). Aktifkan RLS, cabut hak akses publik, lalu izinkan service role membaca, menyimpan, dan memperbarui status:
 
 ```sql
 ALTER TABLE public.pengaduan ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.pengaduan FROM PUBLIC, anon, authenticated;
-GRANT INSERT ON TABLE public.pengaduan TO service_role;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.pengaduan TO service_role;
 ```
 
-Jika project memakai kebijakan/privilege khusus, pastikan `service_role` tetap punya izin `INSERT`. Jangan membuat policy insert untuk `anon` atau menambahkan tabel ini ke Realtime; submit dilakukan server-side. Karena endpoint dapat digunakan pengunjung tanpa login, aktifkan rate limit/WAF di hosting untuk `/api/complaints` sebelum production.
+Jika project memakai kebijakan/privilege khusus, pastikan `service_role` tetap punya izin tersebut. Jangan membuat policy baca/tulis untuk `anon` atau `authenticated`, dan jangan menambahkan tabel ini ke Realtime; submit, baca, dan perubahan status dilakukan server-side. Karena endpoint submit dapat digunakan pengunjung tanpa login, aktifkan rate limit/WAF di hosting untuk `/api/complaints` sebelum production.
 
-## Menjalankan project
+## Menjalankan dan memeriksa project
 
 ```powershell
-npm run dev
+npm.cmd run dev
 ```
 
-Pemeriksaan:
+Perintah pemeriksaan yang tersedia:
 
 ```powershell
-npm run lint
-npm run build
+npm.cmd run lint
+npm.cmd run build
 ```
+
+## Deployment
+
+Deploy sebagai aplikasi Next.js pada platform hosting yang didukung (misalnya Vercel). Atur variabel lingkungan yang sama dengan konfigurasi lokal di pengaturan environment hosting, lalu redeploy. Pastikan SQL RLS, hak akses `service_role`, bucket Storage, dan konfigurasi Email/SMTP Supabase sudah diterapkan untuk project produksi. Jangan simpan nilai rahasia di repository atau dokumentasi.

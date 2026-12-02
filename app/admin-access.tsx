@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { ADMIN_OTP_LENGTH } from "@/lib/admin-auth-constants";
 import styles from "./admin-access.module.css";
 
-type LoginStep = "identity" | "code";
+type LoginStep = "checking" | "identity" | "code" | "session";
+type AdminRole = "admin" | "super-admin";
 
 export default function AdminAccess() {
   const pathname = usePathname();
@@ -21,6 +23,10 @@ export default function AdminAccess() {
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  const [sessionDestination, setSessionDestination] = useState<
+    "/admin" | "/super-admin" | null
+  >(null);
+  const [sessionRole, setSessionRole] = useState<AdminRole | null>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const codeInputs = useRef<Array<HTMLInputElement | null>>([]);
 
@@ -29,6 +35,65 @@ export default function AdminAccess() {
 
     let progress = 0;
     let lastKeyAt = 0;
+    let active = true;
+    let shortcutBusy = false;
+    let mobileTapCount = 0;
+    let mobileFirstTapAt = 0;
+
+    const openShortcut = async () => {
+      if (shortcutBusy) return;
+      shortcutBusy = true;
+      setIsOpen(true);
+      setStep("checking");
+      setMessage("");
+
+      try {
+        const response = await fetch("/api/admin-auth/session", {
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          throw new Error(`Session check failed with HTTP ${response.status}.`);
+        }
+
+        const result = (await response.json()) as {
+          authenticated?: unknown;
+          role?: unknown;
+          redirectTo?: unknown;
+        };
+        if (typeof result.authenticated !== "boolean") {
+          throw new Error("Session check returned an invalid response.");
+        }
+
+        if (result.authenticated) {
+          if (result.role !== "admin" && result.role !== "super-admin") {
+            throw new Error("Active session returned an invalid role.");
+          }
+          const expectedDestination: "/admin" | "/super-admin" =
+            result.role === "super-admin" ? "/super-admin" : "/admin";
+          if (result.redirectTo !== expectedDestination) {
+            throw new Error("Active session returned an invalid destination.");
+          }
+          if (!active) return;
+          setSessionRole(result.role);
+          setSessionDestination(expectedDestination);
+          setStep("session");
+          return;
+        }
+
+        if (!active) return;
+        setSessionRole(null);
+        setSessionDestination(null);
+        setStep("identity");
+      } catch (error) {
+        console.error("Could not check session before opening login.", error);
+        if (active) {
+          setMessage("Sesi belum dapat diperiksa. Coba ulangi shortcut login.");
+          setStep("checking");
+        }
+      } finally {
+        shortcutBusy = false;
+      }
+    };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
@@ -60,45 +125,49 @@ export default function AdminAccess() {
       if (progress === expected.length) {
         event.preventDefault();
         progress = 0;
-        setIsOpen(true);
+        void openShortcut();
       }
     };
 
-    let active = true;
-    let listening = false;
-    const enableShortcutWhenSignedOut = async () => {
-      try {
-        const response = await fetch("/api/admin-auth/session", {
-          cache: "no-store",
-        });
-        if (!response.ok) {
-          throw new Error(`Session check failed with HTTP ${response.status}.`);
-        }
+    const handleMobileShortcut = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return;
+      if (
+        !(event.target instanceof Element) ||
+        !event.target.closest("[data-admin-login-trigger]")
+      ) {
+        mobileTapCount = 0;
+        mobileFirstTapAt = 0;
+        return;
+      }
 
-        const result = (await response.json()) as { authenticated?: unknown };
-        if (typeof result.authenticated !== "boolean") {
-          throw new Error("Session check returned an invalid response.");
-        }
-        if (active && !result.authenticated) {
-          window.addEventListener("keydown", handleKeyDown);
-          listening = true;
-        }
-      } catch (error) {
-        console.error("Could not check session before enabling login shortcut.", error);
+      const now = Date.now();
+      if (now - mobileFirstTapAt > 2500) {
+        mobileTapCount = 0;
+        mobileFirstTapAt = now;
+      }
+
+      mobileTapCount += 1;
+      if (mobileTapCount === 5) {
+        event.preventDefault();
+        mobileTapCount = 0;
+        mobileFirstTapAt = 0;
+        void openShortcut();
       }
     };
 
-    void enableShortcutWhenSignedOut();
+    window.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("pointerdown", handleMobileShortcut, true);
     return () => {
       active = false;
-      if (listening) window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("pointerdown", handleMobileShortcut, true);
     };
   }, [pathname]);
 
   useEffect(() => {
     if (!isOpen || pathname === "/admin" || pathname === "/super-admin") return;
     if (step === "identity") nameInput.current?.focus();
-    else codeInputs.current[0]?.focus();
+    else if (step === "code") codeInputs.current[0]?.focus();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
@@ -185,6 +254,12 @@ export default function AdminAccess() {
         redirectTo?: string;
         error?: string;
       };
+      if (response.status === 409) {
+        setStep("identity");
+        setOtpDigits(Array(ADMIN_OTP_LENGTH).fill(""));
+        setExpiresAt(null);
+        throw new Error(result.error || "Batas perangkat aktif telah tercapai.");
+      }
       if (!response.ok || !result.redirectTo) {
         throw new Error(result.error || "Kode verifikasi belum dapat digunakan.");
       }
@@ -295,6 +370,33 @@ export default function AdminAccess() {
       setExpiresAt(null);
     }
   };
+
+  const continueToAdminPage = () => {
+    if (!sessionDestination) return;
+    setIsOpen(false);
+    router.push(sessionDestination);
+  };
+
+  const logoutFromShortcut = async () => {
+    setIsSubmitting(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/admin-auth/logout", { method: "POST" });
+      if (!response.ok) {
+        throw new Error("Sesi belum dapat diakhiri. Silakan coba kembali.");
+      }
+      setSessionDestination(null);
+      setSessionRole(null);
+      setStep("identity");
+      setMessage("Anda telah logout. Silakan masuk kembali jika diperlukan.");
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : "Logout gagal. Coba kembali."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
   const isCodeComplete = otpDigits.every((digit) => /^\d$/.test(digit));
   const minutes = Math.floor(secondsLeft / 60)
     .toString()
@@ -358,15 +460,62 @@ export default function AdminAccess() {
         <div className={styles.content}>
           <span className={styles.kicker}>SANSIDAM JAYA · AREA TERBATAS</span>
           <h1 id="admin-login-title">
-            {step === "identity" ? "Akses pengelola" : "Verifikasi email"}
+            {step === "checking"
+              ? "Memeriksa sesi"
+              : step === "session"
+                ? "Sesi pengelola aktif"
+                : step === "identity"
+                  ? "Akses pengelola"
+                  : "Verifikasi email"}
           </h1>
           <p className={styles.description}>
-            {step === "identity"
-              ? "Masuk hanya untuk personel yang terdaftar."
-              : `Masukkan kode ${ADMIN_OTP_LENGTH} digit yang dikirim ke email terdaftar. Kode berlaku selama 3 menit.`}
+            {step === "checking"
+              ? "Sedang memastikan status login Anda."
+              : step === "session"
+                ? `Anda sudah masuk sebagai ${sessionRole === "super-admin" ? "Super-admin" : "Admin"}. Lanjutkan ke halaman Anda atau logout.`
+                : step === "identity"
+                  ? "Masuk hanya untuk personel yang terdaftar."
+                  : `Masukkan kode ${ADMIN_OTP_LENGTH} digit yang dikirim ke email terdaftar. Kode berlaku selama 3 menit.`}
           </p>
 
-          {step === "identity" ? (
+          {step === "checking" ? (
+            <div className={styles.sessionActions} role="status" aria-live="polite">
+              <span className={styles.sessionSpinner} aria-hidden="true" />
+              {message && <p className={styles.message}>{message}</p>}
+            </div>
+          ) : step === "session" ? (
+            <div className={styles.sessionActions}>
+              {message && (
+                <p className={styles.message} role="status" aria-live="polite">
+                  {message}
+                </p>
+              )}
+              <button
+                className={styles.submit}
+                type="button"
+                disabled={isSubmitting || !sessionDestination}
+                onClick={continueToAdminPage}
+              >
+                Lanjut ke halaman {sessionRole === "super-admin" ? "Super-admin" : "Admin"}
+                <span className={styles.arrowIcon} aria-hidden="true" />
+              </button>
+              <button
+                className={`${styles.textButton} ${styles.logoutAction}`}
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => void logoutFromShortcut()}
+              >
+                <Image
+                  src="/images/logout.png"
+                  alt=""
+                  width={18}
+                  height={18}
+                  className={styles.logoutIcon}
+                />
+                <span>{isSubmitting ? "Logout..." : "Logout"}</span>
+              </button>
+            </div>
+          ) : step === "identity" ? (
             <form className={styles.form} onSubmit={requestCode}>
               <label htmlFor="admin-name">Nama terdaftar</label>
               <input

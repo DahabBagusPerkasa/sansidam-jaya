@@ -2,3 +2,4 @@ export const ADMIN_CHALLENGE_SECONDS = 180;
 export const ADMIN_OTP_LENGTH = 8;
 export const ADMIN_SESSION_DAYS = 5;
 export const ADMIN_SESSION_SECONDS = ADMIN_SESSION_DAYS * 24 * 60 * 60;
+export const ADMIN_DEVICE_SECONDS = 365 * 24 * 60 * 60;
