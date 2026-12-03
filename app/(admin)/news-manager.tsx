@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import type { NewsInput, NewsMedia, NewsRecord } from "@/lib/news-types";
+import { MAX_HOMEPAGE_NEWS } from "@/lib/content-limits";
+import RemoteImage, { RemoteVideo } from "../remote-image";
+import { useSiteReady } from "../use-site-ready";
 import type { ActionPopupNotice } from "./action-popup";
 import styles from "./news-manager.module.css";
 
@@ -53,12 +56,16 @@ export default function NewsManager({
   const [news, setNews] = useState<NewsRecord[]>([]);
   const [media, setMedia] = useState<NewsMedia[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [form, setForm] = useState<NewsForm>(EMPTY_FORM);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [updatingVisibilityId, setUpdatingVisibilityId] = useState<number | null>(
+    null
+  );
 
   const sortedNews = useMemo(
     () =>
@@ -69,6 +76,14 @@ export default function NewsManager({
       ),
     [news]
   );
+  const mediaSources = useMemo(
+    () =>
+      news
+        .map((item) => item.mediaUrl)
+        .filter((source): source is string => Boolean(source)),
+    [news]
+  );
+  const markMediaReady = useSiteReady(isLoading, mediaSources);
 
   const loadData = useCallback(async (): Promise<LoadDataResult> => {
     setLoadError("");
@@ -114,6 +129,22 @@ export default function NewsManager({
   useEffect(() => {
     void Promise.resolve().then(loadData);
   }, [loadData]);
+
+  const refreshData = async () => {
+    setIsRefreshing(true);
+    try {
+      const result = await loadData();
+      if (result.ok) {
+        showPopup({
+          kind: "success",
+          title: "Data diperbarui",
+          message: "Daftar berita dan media sudah dimuat ulang.",
+        });
+      }
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   const openCreate = () => {
     setEditor({ mode: "create" });
@@ -283,8 +314,164 @@ export default function NewsManager({
     });
   };
 
+  const toggleNewsVisibility = async (item: NewsRecord) => {
+    const show = !item.show;
+    if (show && news.filter((entry) => entry.show).length >= MAX_HOMEPAGE_NEWS) {
+      showPopup({
+        kind: "error",
+        title: "Batas berita beranda tercapai",
+        message: `Maksimal ${MAX_HOMEPAGE_NEWS} berita dapat ditampilkan di beranda. Nonaktifkan berita lain terlebih dahulu.`,
+      });
+      return;
+    }
+
+    setUpdatingVisibilityId(item.id);
+    try {
+      const response = await fetch(`/api/admin/news/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          konten: item.konten,
+          judul: item.judul,
+          tanggal_berita: item.tanggal_berita,
+          isi: item.isi,
+          kategori: item.kategori,
+          badge: item.badge,
+          show,
+        } satisfies NewsInput),
+      });
+      if (response.status === 401) {
+        onSessionEnded();
+        return;
+      }
+
+      const result = await readJson<{ news?: NewsRecord; error?: string }>(
+        response
+      );
+      if (!response.ok || !result.news) {
+        throw new Error(result.error || "Status berita belum dapat diperbarui.");
+      }
+
+      setNews((current) =>
+        current.map((entry) =>
+          entry.id === result.news!.id ? result.news! : entry
+        )
+      );
+      showPopup({
+        kind: "success",
+        title: show ? "Berita ditampilkan di beranda" : "Berita dipindahkan",
+        message: show
+          ? `“${item.judul}” masuk ke bagian Beranda + Semua Berita.`
+          : `“${item.judul}” sekarang hanya tampil di Semua Berita.`,
+      });
+    } catch (error) {
+      showPopup({
+        kind: "error",
+        title: "Status berita belum diperbarui",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Terjadi kesalahan saat memperbarui status berita.",
+      });
+    } finally {
+      setUpdatingVisibilityId(null);
+    }
+  };
+
   const currentMediaUnavailable =
     form.konten && !media.some((item) => item.path === form.konten);
+  const visibleNewsCount = news.filter((item) => item.show).length;
+  const homepageNews = sortedNews.filter((item) => item.show);
+  const allNewsOnly = sortedNews.filter((item) => !item.show);
+
+  const renderNewsCard = (item: NewsRecord) => (
+    <article className={styles.card} key={item.id}>
+      <div className={styles.preview}>
+        {item.mediaUrl ? (
+          isVideo(item) ? (
+            <RemoteVideo
+              src={item.mediaUrl}
+              muted
+              preload="metadata"
+              frameStyle={{ height: "100%" }}
+              onReady={markMediaReady}
+            />
+          ) : (
+            <RemoteImage
+              src={item.mediaUrl}
+              alt=""
+              loading="eager"
+              frameStyle={{ height: "100%" }}
+              onReady={markMediaReady}
+            />
+          )
+        ) : (
+          <span>Tanpa media</span>
+        )}
+      </div>
+      <div className={styles.cardBody}>
+        <div className={styles.metadata}>
+          <span>{item.kategori}</span>
+          <time dateTime={item.tanggal_berita}>
+            {formatDate(item.tanggal_berita)}
+          </time>
+        </div>
+        {item.badge && <span className={styles.labelBadge}>{item.badge}</span>}
+        <h3>{item.judul}</h3>
+        <p>{item.isi}</p>
+        <button
+          type="button"
+          className={styles.cardVisibilityToggle}
+          role="switch"
+          aria-checked={item.show}
+          aria-label={
+            item.show
+              ? `Pindahkan ${item.judul} ke Semua Berita saja`
+              : `Tampilkan ${item.judul} di beranda`
+          }
+          title={
+            !item.show && visibleNewsCount >= MAX_HOMEPAGE_NEWS
+              ? `Maksimal ${MAX_HOMEPAGE_NEWS} berita di beranda`
+              : undefined
+          }
+          disabled={
+            updatingVisibilityId === item.id ||
+            isRefreshing ||
+            (!item.show && visibleNewsCount >= MAX_HOMEPAGE_NEWS)
+          }
+          onClick={() => void toggleNewsVisibility(item)}
+        >
+          <span className={styles.switchTrack} aria-hidden="true">
+            <span className={styles.switchThumb} />
+          </span>
+          <span>
+            {updatingVisibilityId === item.id
+              ? "Menyimpan..."
+              : item.show
+                ? "Beranda + Semua Berita"
+                : "Semua Berita Saja"}
+          </span>
+        </button>
+        <div className={styles.cardActions}>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={() => openEdit(item)}
+          >
+            Ubah
+          </button>
+          <button
+            type="button"
+            className={styles.deleteButton}
+            onClick={() => confirmDelete(item)}
+            disabled={deletingId === item.id}
+          >
+            {deletingId === item.id ? "Menghapus..." : "Hapus"}
+          </button>
+        </div>
+      </div>
+    </article>
+  );
 
   return (
     <section className={styles.manager} aria-labelledby="news-manager-title">
@@ -293,27 +480,18 @@ export default function NewsManager({
           <span className={styles.eyebrow}>KONTEN WEBSITE</span>
           <h2 id="news-manager-title">Kelola Berita</h2>
           <p>
-            Semua berita tampil di halaman Semua Berita; pilih apakah berita
-            tertentu juga ditampilkan di beranda.
+            Geser toggle pada kartu berita untuk memindahkannya antara beranda
+            dan halaman Semua Berita.
           </p>
         </div>
         <div className={styles.headerActions}>
           <button
             type="button"
             className={styles.secondaryButton}
-            onClick={async () => {
-              const result = await loadData();
-              if (result.ok) {
-                showPopup({
-                  kind: "success",
-                  title: "Data diperbarui",
-                  message: "Daftar berita dan media sudah dimuat ulang.",
-                });
-              }
-            }}
-            disabled={isLoading}
+            onClick={() => void refreshData()}
+            disabled={isLoading || isRefreshing}
           >
-            Muat ulang
+            {isRefreshing ? "Memuat..." : "Muat ulang"}
           </button>
           <button
             type="button"
@@ -330,18 +508,10 @@ export default function NewsManager({
           <span>{loadError}</span>
           <button
             type="button"
-            onClick={async () => {
-              const result = await loadData();
-              if (result.ok) {
-                showPopup({
-                  kind: "success",
-                  title: "Data diperbarui",
-                  message: "Daftar berita dan media sudah dimuat ulang.",
-                });
-              }
-            }}
+            onClick={() => void refreshData()}
+            disabled={isRefreshing}
           >
-            Coba lagi
+            {isRefreshing ? "Memuat..." : "Coba lagi"}
           </button>
         </div>
       )}
@@ -352,62 +522,49 @@ export default function NewsManager({
         <div className={styles.emptyState}>
           <strong>Belum ada berita di tabel Supabase.</strong>
           <span>
-            Berita baru tampil di Semua Berita; pilih opsi beranda jika ingin
-            menampilkannya juga di beranda.
+            Tambahkan berita terlebih dahulu, lalu atur tampil di beranda lewat
+            toggle pada kartunya.
           </span>
         </div>
       ) : (
-        <div className={styles.grid}>
-          {sortedNews.map((item) => (
-            <article className={styles.card} key={item.id}>
-              <div className={styles.preview}>
-                {item.mediaUrl ? (
-                  isVideo(item) ? (
-                    <video src={item.mediaUrl} muted preload="metadata" />
-                  ) : (
-                    <img src={item.mediaUrl} alt="" />
-                  )
-                ) : (
-                  <span>Tanpa media</span>
-                )}
-                <span
-                  className={
-                    item.show ? styles.publishedBadge : styles.draftBadge
-                  }
-                >
-                  {item.show ? "Beranda + semua berita" : "Semua berita saja"}
-                </span>
+        <div className={styles.newsSections}>
+          <section className={styles.newsSection}>
+            <header className={styles.sectionHeader}>
+              <div>
+                <h3>Beranda + Semua Berita</h3>
+                <p>
+                  Ditampilkan di beranda dan halaman Semua Berita.
+                </p>
               </div>
-              <div className={styles.cardBody}>
-                <div className={styles.metadata}>
-                  <span>{item.kategori}</span>
-                  <time dateTime={item.tanggal_berita}>
-                    {formatDate(item.tanggal_berita)}
-                  </time>
-                </div>
-                {item.badge && <span className={styles.labelBadge}>{item.badge}</span>}
-                <h3>{item.judul}</h3>
-                <p>{item.isi}</p>
-                <div className={styles.cardActions}>
-                  <button
-                    type="button"
-                    className={styles.secondaryButton}
-                    onClick={() => openEdit(item)}
-                  >
-                    Ubah
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.deleteButton}
-                    onClick={() => confirmDelete(item)}
-                    disabled={deletingId === item.id}
-                  >
-                    {deletingId === item.id ? "Menghapus..." : "Hapus"}
-                  </button>
-                </div>
+              <span>
+                {homepageNews.length}/{MAX_HOMEPAGE_NEWS} berita di beranda
+              </span>
+            </header>
+            {homepageNews.length > 0 ? (
+              <div className={styles.grid}>{homepageNews.map(renderNewsCard)}</div>
+            ) : (
+              <p className={styles.sectionEmpty}>
+                Belum ada berita yang ditampilkan di beranda.
+              </p>
+            )}
+          </section>
+
+          <section className={styles.newsSection}>
+            <header className={styles.sectionHeader}>
+              <div>
+                <h3>Semua Berita Saja</h3>
+                <p>Hanya tampil di halaman Semua Berita.</p>
               </div>
-            </article>
-          ))}
+              <span>{allNewsOnly.length} berita</span>
+            </header>
+            {allNewsOnly.length > 0 ? (
+              <div className={styles.grid}>{allNewsOnly.map(renderNewsCard)}</div>
+            ) : (
+              <p className={styles.sectionEmpty}>
+                Semua berita saat ini juga tampil di beranda.
+              </p>
+            )}
+          </section>
         </div>
       )}
 
@@ -526,8 +683,8 @@ export default function NewsManager({
                 ))}
               </select>
               <span className={styles.hint}>
-                Pilih file yang sudah ada atau unggah PNG, JPEG, atau MP4 (maksimal
-                30 MB).
+                Pilih file yang sudah ada atau unggah image/jpeg, image/png,
+                image/webp, atau video/mp4 (maksimal 30 MB).
               </span>
               <input
                 className={styles.fileInput}
@@ -561,20 +718,6 @@ export default function NewsManager({
                 }
                 required
               />
-
-              <label className={styles.publishToggle}>
-                <input
-                  type="checkbox"
-                  checked={form.show}
-                  onChange={(event) =>
-                    setForm((current) => ({
-                      ...current,
-                      show: event.target.checked,
-                    }))
-                  }
-                />
-                Tampilkan berita ini juga di beranda
-              </label>
 
               <div className={styles.modalActions}>
                 <button

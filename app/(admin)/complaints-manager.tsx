@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { ComplaintRecord } from "@/lib/complaint-types";
 import type { ActionPopupNotice } from "./action-popup";
 import styles from "./complaints-manager.module.css";
+import { useSiteReady } from "../use-site-ready";
 
 type ComplaintFilter = "all" | "unread" | "read";
 
@@ -24,6 +25,7 @@ export default function ComplaintsManager({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [updatingId, setUpdatingId] = useState<number | null>(null);
+  useSiteReady(isLoading);
 
   const loadComplaints = useCallback(async () => {
     setLoadError("");
@@ -50,11 +52,16 @@ export default function ComplaintsManager({
           ? error.message
           : "Pengaduan belum dapat dimuat.";
       setLoadError(message);
+      showPopup({
+        kind: "error",
+        title: "Pengaduan belum dimuat",
+        message,
+      });
       return false;
     } finally {
       setIsLoading(false);
     }
-  }, [onSessionEnded]);
+  }, [onSessionEnded, showPopup]);
 
   useEffect(() => {
     void Promise.resolve().then(loadComplaints);
@@ -62,8 +69,17 @@ export default function ComplaintsManager({
 
   const refreshComplaints = async () => {
     setIsRefreshing(true);
-    await loadComplaints();
-    setIsRefreshing(false);
+    try {
+      if (await loadComplaints()) {
+        showPopup({
+          kind: "success",
+          title: "Data diperbarui",
+          message: "Daftar pengaduan sudah dimuat ulang.",
+        });
+      }
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
   const updateTask = async (complaint: ComplaintRecord) => {

@@ -14,6 +14,7 @@ import NewsManager from "./news-manager";
 import ComplaintsManager from "./complaints-manager";
 import SuperAdminDashboard from "./super-admin/super-admin-dashboard";
 import VisualContentManager from "./visual-content-manager";
+import SocialMediaManager from "./social-media-manager";
 
 type WorkspaceSession = {
   id: string;
@@ -22,7 +23,13 @@ type WorkspaceSession = {
   expiresAt: string;
 };
 
-type WorkspaceSection = "access" | "complaints" | "news" | "gallery" | "hero";
+type WorkspaceSection =
+  | "access"
+  | "complaints"
+  | "news"
+  | "gallery"
+  | "hero"
+  | "social";
 
 function formatDateTime(iso: string): string {
   const date = new Date(iso);
@@ -64,6 +71,7 @@ export default function AdminWorkspace({
     { id: "news", label: "Berita" },
     { id: "gallery", label: "Galeri" },
     { id: "hero", label: "Hero" },
+    { id: "social", label: "Media sosial" },
   ];
 
   const selectSection = (section: WorkspaceSection) => {
@@ -240,6 +248,12 @@ export default function AdminWorkspace({
         {activeSection === "gallery" || activeSection === "hero" ? (
           <VisualContentManager
             collection={activeSection === "gallery" ? "galeri" : "hero"}
+            showPopup={showPopup}
+            onSessionEnded={() => void performLogout(true)}
+          />
+        ) : null}
+        {activeSection === "social" ? (
+          <SocialMediaManager
             showPopup={showPopup}
             onSessionEnded={() => void performLogout(true)}
           />

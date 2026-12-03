@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { unstable_rethrow } from "next/navigation";
 import { getSignedInAdmin } from "@/lib/admin-auth";
-import { deleteNews, updateNews, validateNewsInput } from "@/lib/news";
+import {
+  deleteNews,
+  HomepageNewsLimitError,
+  updateNews,
+  validateNewsInput,
+} from "@/lib/news";
 
 function isSameOrigin(request: NextRequest): boolean {
   return request.headers.get("origin") === new URL(request.url).origin;
@@ -69,6 +74,9 @@ export async function PATCH(
     return NextResponse.json({ news });
   } catch (error) {
     unstable_rethrow(error);
+    if (error instanceof HomepageNewsLimitError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     console.error("Could not update news.", error);
     return NextResponse.json(
       { error: "Berita belum dapat diperbarui. Periksa konfigurasi Supabase." },

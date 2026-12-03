@@ -6,6 +6,7 @@ import {
   getVisualAssetPath,
   getVisualCollection,
   getVisualContentMetadata,
+  HomepageGalleryLimitError,
   listVisualContent,
 } from "@/lib/visual-content";
 
@@ -104,6 +105,9 @@ export async function POST(
     return NextResponse.json({ item }, { status: 201 });
   } catch (error) {
     unstable_rethrow(error);
+    if (error instanceof HomepageGalleryLimitError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     console.error(`Could not create ${collection} content.`, error);
     return NextResponse.json(
       { error: `Konten ${collection} belum dapat disimpan.` },

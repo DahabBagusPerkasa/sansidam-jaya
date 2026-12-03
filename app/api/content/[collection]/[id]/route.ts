@@ -6,6 +6,7 @@ import {
   getVisualAssetPath,
   getVisualCollection,
   getVisualContentMetadata,
+  HomepageGalleryLimitError,
   updateVisualContent,
 } from "@/lib/visual-content";
 
@@ -103,6 +104,9 @@ export async function PATCH(
     return NextResponse.json({ item });
   } catch (error) {
     unstable_rethrow(error);
+    if (error instanceof HomepageGalleryLimitError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     console.error(`Could not update ${collection} content.`, error);
     return NextResponse.json(
       { error: `Konten ${collection} belum dapat diperbarui.` },

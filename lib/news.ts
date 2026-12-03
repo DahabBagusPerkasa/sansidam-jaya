@@ -1,10 +1,19 @@
 import { supabaseServiceFetch } from "./admin-auth";
 import { getStorageObjectPath, getStoragePublicUrl } from "./storage-media";
 import type { NewsInput, NewsRecord } from "./news-types";
+import { MAX_HOMEPAGE_NEWS } from "./content-limits";
 
 const NEWS_SELECT =
   "id,konten,judul,tanggal_berita,isi,kategori,badge,show,created_at";
 const NEWS_TABLE = "berita";
+export { MAX_HOMEPAGE_NEWS } from "./content-limits";
+
+export class HomepageNewsLimitError extends Error {
+  constructor() {
+    super(`Maksimal ${MAX_HOMEPAGE_NEWS} berita dapat ditampilkan di beranda.`);
+    this.name = "HomepageNewsLimitError";
+  }
+}
 
 export function getNewsMediaPath(konten: string | null): string | null {
   return getStorageObjectPath(konten, "konten-berita");
@@ -52,7 +61,15 @@ export async function listNews(options?: {
   const query = new URLSearchParams({
     select: NEWS_SELECT,
     order: "tanggal_berita.desc,created_at.desc",
-    limit: String(Math.max(1, Math.min(options?.limit ?? 500, 1000))),
+    limit: String(
+      Math.max(
+        1,
+        Math.min(
+          options?.limit ?? 500,
+          options?.homepageOnly ? MAX_HOMEPAGE_NEWS : 1000
+        )
+      )
+    ),
   });
   if (options?.homepageOnly) query.set("show", "eq.true");
 
@@ -139,7 +156,42 @@ export function validateNewsInput(
   };
 }
 
+async function ensureHomepageNewsCapacity(excludeId?: number): Promise<void> {
+  const query = new URLSearchParams({
+    select: "id",
+    show: "eq.true",
+    limit: String(MAX_HOMEPAGE_NEWS + 1),
+  });
+  const response = await supabaseServiceFetch(`${NEWS_TABLE}?${query.toString()}`);
+  if (!response.ok) {
+    const details = await response.text().catch(() => "");
+    throw new Error(
+      `Could not check homepage news limit (HTTP ${response.status})${details ? `: ${details}` : ""}`
+    );
+  }
+  const homepageNews: unknown = await response.json();
+  if (
+    !Array.isArray(homepageNews) ||
+    !homepageNews.every(
+      (item) =>
+        typeof item === "object" &&
+        item !== null &&
+        "id" in item &&
+        typeof item.id === "number"
+    )
+  ) {
+    throw new Error("Supabase returned invalid homepage news data.");
+  }
+  if (
+    homepageNews.filter((item) => item.id !== excludeId).length >=
+    MAX_HOMEPAGE_NEWS
+  ) {
+    throw new HomepageNewsLimitError();
+  }
+}
+
 export async function createNews(input: NewsInput): Promise<NewsRecord> {
+  if (input.show) await ensureHomepageNewsCapacity();
   const response = await supabaseServiceFetch(NEWS_TABLE, {
     method: "POST",
     headers: {
@@ -165,6 +217,7 @@ export async function updateNews(
   id: number,
   input: NewsInput
 ): Promise<NewsRecord | null> {
+  if (input.show) await ensureHomepageNewsCapacity(id);
   const query = new URLSearchParams({
     id: `eq.${id}`,
     select: NEWS_SELECT,

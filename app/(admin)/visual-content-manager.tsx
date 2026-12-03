@@ -1,13 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import type { NewsMedia } from "@/lib/news-types";
 import type {
   VisualCollection,
   VisualContentRecord,
 } from "@/lib/visual-content";
+import { MAX_HOMEPAGE_GALLERY_ITEMS } from "@/lib/content-limits";
 import type { ActionPopupNotice } from "./action-popup";
 import styles from "./visual-content-manager.module.css";
+import RemoteImage from "../remote-image";
+import { useSiteReady } from "../use-site-ready";
 
 type EditorState = "create" | { mode: "edit"; item: VisualContentRecord };
 
@@ -58,6 +67,7 @@ function CollectionManager({
   const [items, setItems] = useState<VisualContentRecord[]>([]);
   const [media, setMedia] = useState<NewsMedia[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [assetPath, setAssetPath] = useState("");
@@ -66,6 +76,14 @@ function CollectionManager({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [updatingVisibilityId, setUpdatingVisibilityId] = useState<number | null>(
+    null
+  );
+  const mediaSources = useMemo(
+    () => items.map((item) => item.mediaUrl),
+    [items]
+  );
+  const markMediaReady = useSiteReady(isLoading, mediaSources);
 
   const loadData = useCallback(async () => {
     setLoadError("");
@@ -114,11 +132,26 @@ function CollectionManager({
     void Promise.resolve().then(loadData);
   }, [loadData]);
 
+  const refreshData = async () => {
+    setIsRefreshing(true);
+    try {
+      if (await loadData()) {
+        showPopup({
+          kind: "success",
+          title: "Data diperbarui",
+          message: `Daftar ${config.title.toLowerCase()} sudah dimuat ulang.`,
+        });
+      }
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
   const openCreate = () => {
     setEditor("create");
     setAssetPath("");
     setName("");
-    setShowOnHome(true);
+    setShowOnHome(false);
     setSelectedFile(null);
   };
 
@@ -297,8 +330,155 @@ function CollectionManager({
     });
   };
 
+  const toggleGalleryVisibility = async (item: VisualContentRecord) => {
+    if (collection !== "galeri") return;
+    const show = !item.show;
+    if (
+      show &&
+      items.filter((entry) => entry.show).length >=
+        MAX_HOMEPAGE_GALLERY_ITEMS
+    ) {
+      showPopup({
+        kind: "error",
+        title: "Batas galeri beranda tercapai",
+        message: `Maksimal ${MAX_HOMEPAGE_GALLERY_ITEMS} foto dapat ditampilkan di beranda. Nonaktifkan foto lain terlebih dahulu.`,
+      });
+      return;
+    }
+
+    setUpdatingVisibilityId(item.id);
+    try {
+      const response = await fetch(`${endpoint}/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          assetPath: item.assetPath,
+          name: item.name || "",
+          show,
+        }),
+      });
+      if (response.status === 401) {
+        onSessionEnded();
+        return;
+      }
+
+      const result = await readJson<{
+        item?: VisualContentRecord;
+        error?: string;
+      }>(response);
+      if (!response.ok || !result.item) {
+        throw new Error(result.error || "Status foto galeri belum diperbarui.");
+      }
+
+      setItems((current) =>
+        current.map((entry) =>
+          entry.id === result.item!.id ? result.item! : entry
+        )
+      );
+      showPopup({
+        kind: "success",
+        title: show ? "Foto ditampilkan di beranda" : "Foto dipindahkan",
+        message: show
+          ? `“${item.name || item.assetPath}” masuk ke bagian Beranda + Semua Galeri.`
+          : `“${item.name || item.assetPath}” sekarang hanya tampil di Semua Galeri.`,
+      });
+    } catch (error) {
+      showPopup({
+        kind: "error",
+        title: "Status foto belum diperbarui",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Terjadi kesalahan saat memperbarui status galeri.",
+      });
+    } finally {
+      setUpdatingVisibilityId(null);
+    }
+  };
+
   const currentAssetUnavailable =
     assetPath && !media.some((item) => item.path === assetPath);
+  const visiblePhotoCount = items.filter((item) => item.show).length;
+  const homepageGalleryLimitReached =
+    visiblePhotoCount >= MAX_HOMEPAGE_GALLERY_ITEMS;
+  const homepageGalleryItems = items.filter((item) => item.show);
+  const allGalleryItems = items.filter((item) => !item.show);
+
+  const renderCard = (item: VisualContentRecord, index: number) => (
+    <article className={styles.card} key={item.id}>
+      <div className={styles.preview}>
+        <RemoteImage
+          src={item.mediaUrl}
+          alt={`${config.itemLabel} ${index + 1}`}
+          loading="eager"
+          frameStyle={{ height: "100%" }}
+          onReady={markMediaReady}
+        />
+      </div>
+      <div className={styles.cardBody}>
+        <span className={styles.fileName}>
+          {collection === "galeri"
+            ? item.name || item.assetPath
+            : item.assetPath}
+        </span>
+        {collection === "galeri" && (
+          <button
+            type="button"
+            className={styles.cardVisibilityToggle}
+            role="switch"
+            aria-checked={item.show}
+            aria-label={
+              item.show
+                ? `Pindahkan ${item.name || item.assetPath} ke Semua Galeri saja`
+                : `Tampilkan ${item.name || item.assetPath} di beranda`
+            }
+            title={
+              !item.show && homepageGalleryLimitReached
+                ? `Maksimal ${MAX_HOMEPAGE_GALLERY_ITEMS} foto di beranda`
+                : undefined
+            }
+            disabled={
+              updatingVisibilityId === item.id ||
+              isRefreshing ||
+              (!item.show && homepageGalleryLimitReached)
+            }
+            onClick={() => void toggleGalleryVisibility(item)}
+          >
+            <span className={styles.switchTrack} aria-hidden="true">
+              <span className={styles.switchThumb} />
+            </span>
+            <span>
+              {updatingVisibilityId === item.id
+                ? "Menyimpan..."
+                : item.show
+                  ? "Beranda + Semua Galeri"
+                  : "Semua Galeri Saja"}
+            </span>
+          </button>
+        )}
+        <time dateTime={item.created_at}>
+          Ditambahkan {formatDate(item.created_at)}
+        </time>
+        <div className={styles.cardActions}>
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={() => openEdit(item)}
+          >
+            Ubah
+          </button>
+          <button
+            type="button"
+            className={styles.deleteButton}
+            disabled={deletingId === item.id}
+            onClick={() => confirmDelete(item)}
+          >
+            {deletingId === item.id ? "Menghapus..." : "Hapus"}
+          </button>
+        </div>
+      </div>
+    </article>
+  );
 
   return (
     <section className={styles.collection} aria-labelledby={`${collection}-title`}>
@@ -312,18 +492,10 @@ function CollectionManager({
           <button
             type="button"
             className={styles.secondaryButton}
-            disabled={isLoading}
-            onClick={async () => {
-              if (await loadData()) {
-                showPopup({
-                  kind: "success",
-                  title: "Data diperbarui",
-                  message: `Daftar ${config.title.toLowerCase()} sudah dimuat ulang.`,
-                });
-              }
-            }}
+            disabled={isLoading || isRefreshing}
+            onClick={() => void refreshData()}
           >
-            Muat ulang
+            {isRefreshing ? "Memuat..." : "Muat ulang"}
           </button>
           <button
             type="button"
@@ -338,8 +510,12 @@ function CollectionManager({
       {loadError && (
         <div className={styles.loadError} role="alert">
           <span>{loadError}</span>
-          <button type="button" onClick={() => void loadData()}>
-            Coba lagi
+          <button
+            type="button"
+            onClick={() => void refreshData()}
+            disabled={isRefreshing}
+          >
+            {isRefreshing ? "Memuat..." : "Coba lagi"}
           </button>
         </div>
       )}
@@ -351,50 +527,55 @@ function CollectionManager({
           <strong>Belum ada media.</strong>
           <span>Tambahkan gambar dari bucket atau unggah file baru.</span>
         </div>
+      ) : collection === "galeri" ? (
+        <div className={styles.gallerySections}>
+          <section className={styles.gallerySection}>
+            <header className={styles.sectionHeader}>
+              <div>
+                <h3>Beranda + Semua Galeri</h3>
+                <p>Ditampilkan di beranda dan halaman Semua Galeri.</p>
+              </div>
+              <span>
+                {homepageGalleryItems.length}/{MAX_HOMEPAGE_GALLERY_ITEMS} foto di beranda
+              </span>
+            </header>
+            {homepageGalleryItems.length > 0 ? (
+              <div className={styles.grid}>
+                {homepageGalleryItems.map((item, index) =>
+                  renderCard(item, index)
+                )}
+              </div>
+            ) : (
+              <p className={styles.sectionEmpty}>
+                Belum ada foto yang ditampilkan di beranda.
+              </p>
+            )}
+          </section>
+
+          <section className={styles.gallerySection}>
+            <header className={styles.sectionHeader}>
+              <div>
+                <h3>Semua Galeri Saja</h3>
+                <p>Hanya tampil di halaman Semua Galeri.</p>
+              </div>
+              <span>{allGalleryItems.length} foto</span>
+            </header>
+            {allGalleryItems.length > 0 ? (
+              <div className={styles.grid}>
+                {allGalleryItems.map((item, index) =>
+                  renderCard(item, homepageGalleryItems.length + index)
+                )}
+              </div>
+            ) : (
+              <p className={styles.sectionEmpty}>
+                Semua foto saat ini juga tampil di beranda.
+              </p>
+            )}
+          </section>
+        </div>
       ) : (
         <div className={styles.grid}>
-          {items.map((item, index) => (
-            <article className={styles.card} key={item.id}>
-              <div className={styles.preview}>
-                <img
-                  src={item.mediaUrl}
-                  alt={`${config.itemLabel} ${index + 1}`}
-                />
-              </div>
-              <div className={styles.cardBody}>
-                <span className={styles.fileName}>
-                  {collection === "galeri"
-                    ? item.name || item.assetPath
-                    : item.assetPath}
-                </span>
-                {collection === "galeri" && (
-                  <span className={styles.visibilityStatus}>
-                    {item.show ? "Tampil di beranda" : "Semua galeri saja"}
-                  </span>
-                )}
-                <time dateTime={item.created_at}>
-                  Ditambahkan {formatDate(item.created_at)}
-                </time>
-                <div className={styles.cardActions}>
-                  <button
-                    type="button"
-                    className={styles.secondaryButton}
-                    onClick={() => openEdit(item)}
-                  >
-                    Ubah
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.deleteButton}
-                    disabled={deletingId === item.id}
-                    onClick={() => confirmDelete(item)}
-                  >
-                    {deletingId === item.id ? "Menghapus..." : "Hapus"}
-                  </button>
-                </div>
-              </div>
-            </article>
-          ))}
+          {items.map((item, index) => renderCard(item, index))}
         </div>
       )}
 
@@ -458,19 +639,14 @@ function CollectionManager({
                     placeholder="Contoh: Kegiatan apel pagi"
                     required
                   />
-                  <label className={styles.checkboxRow}>
-                    <input
-                      type="checkbox"
-                      checked={showOnHome}
-                      onChange={(event) => setShowOnHome(event.target.checked)}
-                    />
-                    <span>Tampilkan juga di beranda</span>
-                  </label>
                 </>
               )}
 
               <span className={styles.hint}>
-                Pilih file yang sudah ada atau unggah PNG, JPEG, maupun WebP
+                Pilih file yang sudah ada atau unggah{" "}
+                {collection === "galeri"
+                  ? "image/jpeg, image/png, image/webp, atau video/mp4"
+                  : "image/jpeg atau image/png"}{" "}
                 (maksimal 30 MB).
               </span>
               <input

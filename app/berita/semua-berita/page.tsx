@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { NewsRecord } from "@/lib/news-types";
+import RemoteImage, { RemoteVideo } from "../../remote-image";
+import { useSiteReady } from "../../use-site-ready";
 import {
   formatNewsDate,
   isNewsVideo,
@@ -27,10 +29,21 @@ export default function SemuaBeritaPage() {
   const newsDialogRef = useRef<HTMLDialogElement | null>(null);
   const categories = [...new Set(news.map((item) => item.kategori.trim()).filter(Boolean))]
     .sort((left, right) => left.localeCompare(right, "id"));
-  const filteredNews =
-    selectedCategory === null
-      ? news
-      : news.filter((item) => item.kategori.trim() === selectedCategory);
+  const filteredNews = useMemo(
+    () =>
+      selectedCategory === null
+        ? news
+        : news.filter((item) => item.kategori.trim() === selectedCategory),
+    [news, selectedCategory]
+  );
+  const mediaSources = useMemo(
+    () =>
+      filteredNews
+        .map((item) => item.mediaUrl)
+        .filter((source): source is string => Boolean(source)),
+    [filteredNews]
+  );
+  const markMediaReady = useSiteReady(isLoading, mediaSources);
 
   useEffect(() => {
     if (!selectedNews) return;
@@ -119,13 +132,21 @@ export default function SemuaBeritaPage() {
               >
                 {item.mediaUrl ? (
                   isNewsVideo(item) ? (
-                    <video
+                    <RemoteVideo
                       src={item.mediaUrl}
                       muted
                       preload="metadata"
+                      frameStyle={{ height: "100%" }}
+                      onReady={markMediaReady}
                     />
                   ) : (
-                    <img src={item.mediaUrl} alt="" />
+                    <RemoteImage
+                      src={item.mediaUrl}
+                      alt=""
+                      loading="eager"
+                      frameStyle={{ height: "100%" }}
+                      onReady={markMediaReady}
+                    />
                   )
                 ) : (
                   <span>Tanpa media</span>
@@ -197,7 +218,7 @@ export default function SemuaBeritaPage() {
             </button>
             {selectedNews.mediaUrl &&
               (isNewsVideo(selectedNews) ? (
-                <video
+                <RemoteVideo
                   src={selectedNews.mediaUrl}
                   controls
                   playsInline
@@ -205,7 +226,7 @@ export default function SemuaBeritaPage() {
                   aria-label={`Video berita: ${selectedNews.judul}`}
                 />
               ) : (
-                <img
+                <RemoteImage
                   src={selectedNews.mediaUrl}
                   alt={`Foto berita: ${selectedNews.judul}`}
                   className="news-modal-image"

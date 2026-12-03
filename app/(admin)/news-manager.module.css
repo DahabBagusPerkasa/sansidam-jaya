@@ -143,6 +143,52 @@
   gap: 17px;
 }
 
+.newsSections {
+  display: grid;
+  gap: 28px;
+}
+
+.newsSection {
+  display: grid;
+  gap: 14px;
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e1e8e1;
+}
+
+.sectionHeader h3 {
+  color: #17372e;
+  font-size: 17px;
+}
+
+.sectionHeader p,
+.sectionHeader > span {
+  margin-top: 4px;
+  color: #718078;
+  font-size: 11px;
+}
+
+.sectionHeader > span {
+  margin: 0;
+  font-weight: 700;
+}
+
+.sectionEmpty {
+  padding: 18px;
+  border: 1px dashed #c9d4cb;
+  border-radius: 12px;
+  color: #718078;
+  font-size: 12px;
+  text-align: center;
+}
+
 .card {
   min-width: 0;
   overflow: hidden;
@@ -247,6 +293,64 @@
   gap: 8px;
   margin-top: auto;
   padding-top: 15px;
+}
+
+.cardVisibilityToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  align-self: flex-start;
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #58675e;
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.cardVisibilityToggle:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid #6f9a7e;
+  outline-offset: 4px;
+}
+
+.cardVisibilityToggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.switchTrack {
+  display: flex;
+  width: 38px;
+  height: 22px;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  background: #cbd4cc;
+  transition: background 160ms ease;
+}
+
+.cardVisibilityToggle[aria-checked="true"] .switchTrack {
+  background: #25805b;
+}
+
+.switchThumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
+  transform: translateX(0);
+  transition: transform 160ms ease;
+}
+
+.cardVisibilityToggle[aria-checked="true"] .switchThumb {
+  transform: translateX(16px);
 }
 
 .cardActions button {
@@ -368,10 +472,46 @@
 }
 
 .fileInput {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
   margin-bottom: 12px;
+  padding: 7px;
+  border: 1px dashed #b9cbbd;
+  border-radius: 9px;
+  background: #f7faf7;
   color: #53625a;
   font: inherit;
   font-size: 11px;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.fileInput:hover {
+  border-color: #56806c;
+  background: #f0f6f1;
+}
+
+.fileInput:focus-visible {
+  outline: 3px solid rgb(35 99 77 / 18%);
+  outline-offset: 2px;
+}
+
+.fileInput::file-selector-button {
+  margin-right: 10px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #174b3d;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.fileInput::file-selector-button:hover {
+  background: #22614f;
 }
 
 .selectedFile {
@@ -395,20 +535,6 @@
   color: #53625a;
   cursor: pointer;
   font-size: 18px;
-}
-
-.publishToggle {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-top: 2px;
-  cursor: pointer;
-}
-
-.publishToggle input {
-  width: 16px;
-  height: 16px;
-  accent-color: #174b3d;
 }
 
 .modalActions {

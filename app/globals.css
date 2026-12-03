@@ -44,7 +44,7 @@ a {
   padding: 85px 0;
 }
 
-/* IMAGE PLACEHOLDERS */
+/* Image placeholders */
 
 .image-placeholder {
   position: relative;
@@ -79,7 +79,7 @@ a {
   font-size: 30px;
 }
 
-/* NAVBAR */
+/* Navigation */
 
 .navbar {
   position: sticky;
@@ -208,7 +208,7 @@ a {
   font-size: 14px;
 }
 
-/* HERO */
+/* Hero */
 
 .hero {
   position: relative;
@@ -346,7 +346,7 @@ a {
   color: #ffffffb0;
 }
 
-/* PROFILE */
+/* Profile */
 
 .profile-section {
   background: #fff;
@@ -462,7 +462,7 @@ a {
   font-style: italic;
 }
 
-/* DUTIES */
+/* Duties */
 
 .duties-section {
   background:
@@ -532,7 +532,7 @@ a {
   font-size: 23px;
 }
 
-/* NEWS */
+/* News */
 
 .news-section {
   background: var(--background);
@@ -764,7 +764,7 @@ a {
   background: var(--green);
 }
 
-/* GALLERY */
+/* Gallery */
 
 .gallery-section {
   background: var(--green-dark);
@@ -813,7 +813,7 @@ a {
   overflow-wrap: anywhere;
 }
 
-/* FOOTER */
+/* Footer */
 
 .footer {
   background: #0b211d;
@@ -883,10 +883,22 @@ a {
   text-decoration: none;
 }
 
-.footer-social-link svg {
+.footer-social-link img {
   width: 22px;
   height: 22px;
   flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.footer-social-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.footer-data-message {
+  color: #b6c8bc;
+  font-size: 11px;
 }
 
 .footer-bottom {
@@ -900,7 +912,7 @@ a {
   color: #aab9b0;
 }
 
-/* RESPONSIVE */
+/* Responsive layout */
 
 @media (max-width: 1000px) {
   .nav-links {
@@ -1060,7 +1072,7 @@ a {
 }
 
 
-/* NAVBAR TRANSPARAN */
+/* Transparent navigation */
 
 .navbar {
   position: absolute;
@@ -1099,7 +1111,7 @@ a {
 }
 
 
-/* HERO SLIDER */
+/* Hero slider */
 
 .hero {
   position: relative;
@@ -1158,7 +1170,7 @@ a {
 }
 
 
-/* AKSEN HIJAU HERO */
+/* Hero accent */
 
 .hero-content {
   position: relative;
@@ -1195,7 +1207,7 @@ a {
 }
 
 
-/* HERO INDICATOR */
+/* Hero indicators */
 
 .hero-indicator {
   display: flex;
@@ -1223,14 +1235,14 @@ a {
 }
 
 
-/* HERO BOTTOM LABEL */
+/* Hero label */
 
 .hero-bottom-label {
   z-index: 4;
 }
 
 
-/* RESPONSIVE HERO */
+/* Responsive hero */
 
 @media (max-width: 1000px) {
   .navbar {
@@ -1272,7 +1284,7 @@ a {
 }
 
 
-/* NAVBAR ACTIVE SECTION */
+/* Active navigation */
 
 .navbar {
   position: fixed;
@@ -1328,7 +1340,7 @@ html {
 }
 
 
-/* GALERI - AREA LEBIH LUAS */
+/* Wide gallery */
 
 .gallery-section {
   padding-top: 110px;
@@ -1357,7 +1369,7 @@ html {
   background: #ffffff18;
 }
 
-/* RESPONSIVE GALERI */
+/* Responsive gallery */
 
 @media (max-width: 1000px) {
   .gallery-layout {
@@ -1443,9 +1455,7 @@ html {
   box-shadow: 0 20px 70px #00000070;
 }
 
-/* ========================================
-   MINIMAL RADAR LOADING
-======================================== */
+/* Radar loader */
 
 .radar-loader {
   position: fixed;
@@ -1466,7 +1476,7 @@ html {
   pointer-events: none;
 }
 
-/* RADAR UTAMA */
+/* Radar */
 
 .radar {
   position: relative;
@@ -1486,7 +1496,7 @@ html {
     inset 0 0 20px rgba(154, 203, 76, 0.12);
 }
 
-/* LINGKARAN RADAR */
+/* Radar rings */
 
 .radar-circle {
   position: absolute;
@@ -1512,7 +1522,7 @@ html {
   height: 25%;
 }
 
-/* GARIS TENGAH */
+/* Radar crosshair */
 
 .radar-cross {
   position: absolute;
@@ -1533,7 +1543,7 @@ html {
   height: 100%;
 }
 
-/* PEMINDAI RADAR */
+/* Radar sweep */
 
 .radar-sweep {
   position: absolute;
@@ -1560,7 +1570,7 @@ html {
   }
 }
 
-/* TITIK DETEKSI */
+/* Detection points */
 
 .radar-dot {
   position: absolute;
@@ -1600,7 +1610,7 @@ html {
   }
 }
 
-/* TITIK TENGAH */
+/* Radar center */
 
 .radar-center {
   position: absolute;
@@ -1614,7 +1624,7 @@ html {
   transform: translate(-50%, -50%);
 }
 
-/* MOBILE */
+/* Mobile */
 
 @media (max-width: 500px) {
   .radar {
@@ -1623,7 +1633,7 @@ html {
   }
 }
 
-/* AKSESIBILITAS */
+/* Accessibility */
 
 @media (prefers-reduced-motion: reduce) {
   .radar-sweep,

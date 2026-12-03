@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePublicVisualContent } from "../../use-public-visual-content";
+import RemoteImage from "../../remote-image";
+import { useSiteReady } from "../../use-site-ready";
 import styles from "./semua-galeri.module.css";
 
 function formatCreatedAt(value: string): string {
@@ -23,6 +25,11 @@ function getImageLabel(path: string, label?: string | null): string {
 
 export default function SemuaGaleriPage() {
   const { items, isLoading, error } = usePublicVisualContent("galeri");
+  const mediaSources = useMemo(
+    () => items.map((item) => item.mediaUrl),
+    [items]
+  );
+  const markMediaReady = useSiteReady(isLoading, mediaSources);
   const [selectedPhoto, setSelectedPhoto] =
     useState<(typeof items)[number] | null>(null);
   const galleryDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -82,10 +89,12 @@ export default function SemuaGaleriPage() {
                 aria-label={`Perbesar foto: ${getImageLabel(item.assetPath, item.name)}`}
                 onClick={() => setSelectedPhoto(item)}
               />
-              <img
+              <RemoteImage
                 src={item.mediaUrl}
                 alt=""
                 className={styles.galleryImage}
+                loading="eager"
+                onReady={markMediaReady}
               />
               <div className={styles.galleryContent}>
                 <time dateTime={item.created_at}>{formatCreatedAt(item.created_at)}</time>
@@ -135,7 +144,7 @@ export default function SemuaGaleriPage() {
           >
             ×
           </button>
-          <img
+          <RemoteImage
             src={selectedPhoto.mediaUrl}
             alt={getImageLabel(selectedPhoto.assetPath, selectedPhoto.name)}
             className="gallery-modal-image"

@@ -17,11 +17,14 @@ app/
 ├── admin-access.tsx       # Dialog login tersembunyi
 ├── complaint-widget.tsx   # Form pengaduan publik
 ├── layout.tsx             # Layout dan komponen global
-└── page.tsx               # Beranda
+├── page.tsx               # Beranda
+└── remote-image.tsx       # Status pemuatan gambar remote
 lib/
 ├── admin-auth.ts          # Verifikasi pengelola dan sesi
 ├── complaints.ts          # Akses data pengaduan
+├── content-limits.ts      # Batas konten beranda
 ├── news.ts                # Akses data berita
+├── social-media.ts        # Akses tautan dan ikon media sosial
 ├── storage-media.ts       # Integrasi Supabase Storage
 └── visual-content.ts      # Akses galeri dan hero
 public/
@@ -42,6 +45,7 @@ next.config.ts             # Konfigurasi Next.js
 
 - Beranda dan halaman semua-berita serta semua-galeri.
 - Pengelolaan berita, galeri, hero, sesi, dan pengaduan dari workspace Admin/Super-admin.
+- Pengelolaan tautan dan ikon media sosial untuk footer.
 - Form pengaduan untuk pengunjung.
 - Login pengelola tersembunyi dengan verifikasi password dan kode OTP email.
 - Dialog login dapat dibuka dengan urutan tombol **A**, **D**, **M** di keyboard, atau mengetuk logo beranda **5 kali dalam 2,5 detik** di ponsel.
@@ -59,9 +63,10 @@ Pada langkah awal login, nama dan password diperiksa di server terhadap tabel `p
    SUPABASE_ANON_KEY=
    SUPABASE_SERVICE_ROLE_KEY=
    ADMIN_CHALLENGE_SECRET=
+   NEXT_PUBLIC_SITE_URL=
    ```
 
-   Ambil Project URL dan API keys dari dashboard Supabase. `SUPABASE_URL` sebaiknya berisi Project URL, bukan URL endpoint tabel REST. `ADMIN_CHALLENGE_SECRET` harus berupa nilai acak minimal 32 karakter. Jangan tulis nilai konfigurasi atau kredensial ke README, source code, atau commit. File `.env.local` diabaikan Git. `SUPABASE_SERVICE_ROLE_KEY` hanya digunakan di server; jangan beri awalan `NEXT_PUBLIC_` atau kirimkan ke browser.
+   Ambil Project URL dan API keys dari dashboard Supabase. `SUPABASE_URL` sebaiknya berisi Project URL, bukan URL endpoint tabel REST. `ADMIN_CHALLENGE_SECRET` harus berupa nilai acak minimal 32 karakter. Isi `NEXT_PUBLIC_SITE_URL` dengan URL canonical website saat sudah diketahui; variabel ini opsional untuk lokal. Jangan tulis nilai konfigurasi atau kredensial ke README, source code, atau commit. File `.env.local` diabaikan Git. `SUPABASE_SERVICE_ROLE_KEY` hanya digunakan di server; jangan beri awalan `NEXT_PUBLIC_` atau kirimkan ke browser.
 2. Pastikan tabel `public.user` mempunyai kolom `nama` (text), `role` (text), `email` (text), dan `password` (text), dengan role tepat `admin` atau `super-admin`. Hindari baris nama/email ganda serta gunakan email dalam huruf kecil.
 3. Instal dependensi dan jalankan project:
 
@@ -69,6 +74,15 @@ Pada langkah awal login, nama dan password diperiksa di server terhadap tabel `p
    npm.cmd install
    npm.cmd run dev
    ```
+
+### Penggunaan area pengelola
+
+1. Buka website, lalu tekan **A**, **D**, **M** berurutan pada keyboard; di ponsel, ketuk logo beranda lima kali dalam 2,5 detik.
+2. Masukkan nama dan password pengelola. Kode verifikasi 8 digit dikirim ke alamat email yang terdaftar.
+3. Masukkan kode sebelum masa berlakunya habis. Admin diarahkan ke `/admin`, Super-admin ke `/super-admin`.
+4. Gunakan navigasi bagian untuk mengelola pengaduan, berita, galeri, hero, dan media sosial. Super-admin juga memiliki menu akses dan riwayat sesi.
+5. Berita dan foto galeri yang dipilih untuk beranda memakai toggle pada formulir. Maksimum tiga berita dan empat foto galeri dapat dipilih; item lain tetap tampil di halaman semua-berita/semua-galeri.
+6. Untuk keluar, gunakan tombol **Keluar** di area pengelola. Sesi juga berakhir otomatis sesuai masa sesi.
 
 ### Pengaturan Supabase yang wajib
 
@@ -289,6 +303,34 @@ $$;
 
 Pastikan bucket `konten-galeri` dan `hero` sudah dibuat sebagai **Public**, mengizinkan PNG, JPEG, dan WebP, dengan batas unggahan maksimal 30 MB. Bucket public membuat objek dapat dibaca pengunjung; upload tetap hanya dilakukan server dengan `SUPABASE_SERVICE_ROLE_KEY`. Tidak perlu membuka policy upload Storage untuk `anon`/`authenticated` atau mengaktifkan Realtime; halaman publik memeriksa perubahan berkala.
 
+## Media sosial
+
+Admin dan Super-admin dapat menambah, mengubah, dan menghapus tautan media sosial. Data disimpan di `public.media_sosial` dengan kolom `id` auto-increment, `link` (text), dan `icon` (text). Kolom `icon` menyimpan path objek pada bucket `media-sosial`; gambar yang berhasil dimuat akan ditampilkan bersama tautan di footer.
+
+Aktifkan RLS, cabut akses langsung browser, dan berikan hak ke service role:
+
+```sql
+ALTER TABLE public.media_sosial ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.media_sosial FROM PUBLIC, anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.media_sosial TO service_role;
+
+DO $$
+DECLARE
+  sequence_name regclass;
+BEGIN
+  sequence_name := pg_get_serial_sequence('public.media_sosial', 'id')::regclass;
+  IF sequence_name IS NOT NULL THEN
+    EXECUTE format(
+      'GRANT USAGE, SELECT ON SEQUENCE %s TO service_role',
+      sequence_name
+    );
+  END IF;
+END
+$$;
+```
+
+Buat bucket Storage `media-sosial` sebagai **Public**, dengan MIME PNG, JPEG, dan WebP dan batas file 5 MB. Website membaca ikon publik; semua operasi upload dilakukan route server menggunakan service-role key. Jangan membuat policy upload untuk `anon`/`authenticated` dan jangan menaruh key tersebut pada kode browser. Tidak perlu mengaktifkan Realtime.
+
 ## Pengaduan layanan
 
 Tombol **Pengaduan** di pojok halaman membuka formulir untuk pengunjung. Laporan dikirim ke endpoint server, lalu disimpan ke `public.pengaduan` sebagai `laporan` (text) dan `task` (boolean, nilai awal `false`). `task=false` berarti belum dibaca; `task=true` berarti sudah dibaca. Area Admin dan Super-admin menampilkan daftar pengaduan dan dapat mengubah statusnya. Pembacaan dan perubahan status hanya dilakukan server setelah sesi pengelola terverifikasi; service-role key tidak pernah dikirim ke browser. Pastikan tabel memiliki primary key unik `id`.
@@ -302,6 +344,36 @@ GRANT SELECT, INSERT, UPDATE ON TABLE public.pengaduan TO service_role;
 ```
 
 Jika project memakai kebijakan/privilege khusus, pastikan `service_role` tetap punya izin tersebut. Jangan membuat policy baca/tulis untuk `anon` atau `authenticated`, dan jangan menambahkan tabel ini ke Realtime; submit, baca, dan perubahan status dilakukan server-side. Karena endpoint submit dapat digunakan pengunjung tanpa login, aktifkan rate limit/WAF di hosting untuk `/api/complaints` sebelum production.
+
+## Environment, metadata, dan server
+
+Untuk production, isi environment variable pada platform hosting (contohnya Vercel → Project Settings → Environment Variables), lalu deploy ulang:
+
+| Variable | Penggunaan |
+| --- | --- |
+| `SUPABASE_URL` | Project URL Supabase untuk REST, Auth, dan Storage |
+| `SUPABASE_ANON_KEY` | Memulai dan memverifikasi OTP melalui Supabase Auth dari server |
+| `SUPABASE_SERVICE_ROLE_KEY` | Query database dan operasi Storage dari server saja |
+| `ADMIN_CHALLENGE_SECRET` | Menandatangani challenge login, minimal 32 karakter |
+| `NEXT_PUBLIC_SITE_URL` | URL website canonical, termasuk `https://`, untuk metadata pratinjau berbagi |
+
+`NEXT_PUBLIC_SITE_URL` harus berisi domain produksi yang dipakai pengunjung, tanpa path. Jika tidak diset, aplikasi memakai `VERCEL_URL` saat tersedia. Logo `public/images/logo 1.png` digunakan untuk Open Graph dan Twitter preview. Setelah mengganti gambar metadata atau domain, beberapa platform tetap dapat menyimpan cache pratinjau lama; gunakan debugger/share inspector platform tersebut untuk meminta crawl ulang.
+
+Route handler server menggunakan `node:crypto`, sehingga jalankan dengan **Node.js runtime**, bukan Edge Runtime. Vercel memilih Node.js secara default. Untuk self-hosting, gunakan versi Node.js yang didukung Next.js, isi environment variables pada proses server, jalankan `npm.cmd run build`, lalu `npm.cmd run start`; pastikan reverse proxy menyediakan HTTPS dan membatasi akses log. Jangan menyajikan `SUPABASE_SERVICE_ROLE_KEY` atau kredensial server melalui `NEXT_PUBLIC_*`.
+
+## Jika pindah dari Supabase
+
+Supabase saat ini menyediakan tiga layanan berbeda di project ini: PostgreSQL melalui REST, Supabase Auth untuk OTP, dan Storage untuk file. Mengganti salah satunya tidak otomatis mengganti dua lainnya. Rekomendasi migrasi bertahap:
+
+1. **Siapkan pengganti dan backup.** Buat database, layanan email/OTP, dan object storage baru. Ekspor tabel beserta sequence/ID dan relasi; salin setiap bucket dan pertahankan nama/path file. Simpan backup aman di luar repository.
+2. **Pindahkan data.** Migrasikan tabel `user`, `admin_sessions`, `berita`, `galeri`, `hero`, `pengaduan`, dan `media_sosial`; validasi jumlah baris, kolom, nilai `show`, role, dan batas unik. Salin bucket `konten-berita`, `konten-galeri`, `hero`, dan `media-sosial`, lalu perbarui referensi path/URL bila provider baru memakai format berbeda.
+3. **Ganti akses database di server.** Implementasikan ulang query dan operasi pada `lib/admin-auth.ts`, `lib/news.ts`, `lib/visual-content.ts`, `lib/complaints.ts`, dan `lib/social-media.ts` dengan driver/provider baru. Pertahankan endpoint `app/api/**` dan bentuk JSON yang dipakai client, atau ubah seluruh pemanggilnya bersamaan. Semua kredensial database tetap hanya di server.
+4. **Ganti Storage.** Sesuaikan upload/listing di `app/api/admin/**/media/route.ts` serta URL/path validation di `lib/storage-media.ts`. Bucket publik harus tetap dapat membaca media yang dipakai halaman publik; upload, overwrite, dan delete harus mengikuti kebijakan server yang baru.
+5. **Ganti OTP dan autentikasi.** Login saat ini memanggil Supabase Auth di `app/api/admin-auth/start/route.ts` dan `app/api/admin-auth/verify/route.ts`. Ganti kedua alur tersebut dengan provider identity/email baru yang menyediakan OTP yang aman. Pertahankan challenge 3 menit, verifikasi kode server-side, pembatasan percobaan/rate limit, validasi ulang role di database, cookie `HttpOnly`, proteksi CSRF/origin, dan pencatatan sesi/perangkat. Jangan menganggap migrasi tabel saja memindahkan akun atau sesi Auth.
+6. **Konfigurasi dan uji server baru.** Ganti environment variables pada lokal dan hosting, deploy ke environment staging, lalu uji login Admin/Super-admin, kedaluwarsa OTP/sesi, batas dua perangkat, CRUD, media publik, rate limit, serta pemulihan ketika provider tidak tersedia.
+7. **Alihkan domain setelah validasi.** Gunakan masa transisi dengan backup dan prosedur rollback. Jangan menonaktifkan project lama sampai data, file, autentikasi, dan operasi server baru terverifikasi.
+
+Project ini tidak mempunyai koneksi Supabase langsung dari browser untuk data pengelola: browser memanggil route handler Next.js, dan server berkomunikasi ke Supabase. Karena itu, perpindahan provider harus mengganti lapisan server dan environment configuration, bukan menambahkan secret provider baru ke komponen React.
 
 ## Menjalankan dan memeriksa project
 

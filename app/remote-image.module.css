@@ -1,0 +1,60 @@
+.frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  background: #e8ede8;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+}
+
+.loading,
+.error {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.loading::after {
+  width: 24px;
+  height: 24px;
+  border: 2px solid rgb(23 75 61 / 20%);
+  border-top-color: #174b3d;
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+  content: "";
+}
+
+.error::after {
+  color: #78847c;
+  font-size: 11px;
+  content: "Media tidak tersedia";
+}
+
+.frame[data-media-state="loading"] .image {
+  opacity: 0;
+}
+
+.frame[data-media-state="error"] .image {
+  display: none;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading::after {
+    animation-duration: 2s;
+  }
+}

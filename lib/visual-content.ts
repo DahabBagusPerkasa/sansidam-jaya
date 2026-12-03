@@ -1,5 +1,7 @@
 import { supabaseServiceFetch } from "./admin-auth";
 import { getStorageObjectPath, getStoragePublicUrl } from "./storage-media";
+import { MAX_HOMEPAGE_GALLERY_ITEMS } from "./content-limits";
+export { MAX_HOMEPAGE_GALLERY_ITEMS } from "./content-limits";
 
 export type VisualCollection = "galeri" | "hero";
 
@@ -16,6 +18,15 @@ export type VisualContentMetadata = {
   name?: string;
   show?: boolean;
 };
+
+export class HomepageGalleryLimitError extends Error {
+  constructor() {
+    super(
+      `Maksimal ${MAX_HOMEPAGE_GALLERY_ITEMS} foto galeri dapat ditampilkan di beranda.`
+    );
+    this.name = "HomepageGalleryLimitError";
+  }
+}
 
 const COLLECTIONS: Record<
   VisualCollection,
@@ -111,6 +122,41 @@ function getSelectFields(collection: VisualCollection): string {
     : `id,${config.column},created_at`;
 }
 
+async function ensureHomepageGalleryCapacity(excludeId?: number): Promise<void> {
+  const query = new URLSearchParams({
+    select: "id",
+    show: "eq.true",
+    limit: String(MAX_HOMEPAGE_GALLERY_ITEMS + 1),
+  });
+  const response = await supabaseServiceFetch(`galeri?${query.toString()}`);
+  if (!response.ok) {
+    const details = await response.text().catch(() => "");
+    throw new Error(
+      `Could not check homepage gallery limit (HTTP ${response.status})${details ? `: ${details}` : ""}`
+    );
+  }
+
+  const rows: unknown = await response.json();
+  if (
+    !Array.isArray(rows) ||
+    !rows.every(
+      (row) =>
+        typeof row === "object" &&
+        row !== null &&
+        "id" in row &&
+        typeof row.id === "number"
+    )
+  ) {
+    throw new Error("Supabase returned invalid homepage gallery data.");
+  }
+  if (
+    rows.filter((row) => row.id !== excludeId).length >=
+    MAX_HOMEPAGE_GALLERY_ITEMS
+  ) {
+    throw new HomepageGalleryLimitError();
+  }
+}
+
 export async function listVisualContent(
   collection: VisualCollection
 ): Promise<VisualContentRecord[]> {
@@ -143,6 +189,9 @@ export async function createVisualContent(
   assetPath: string,
   metadata: VisualContentMetadata = {}
 ): Promise<VisualContentRecord> {
+  if (collection === "galeri" && metadata.show) {
+    await ensureHomepageGalleryCapacity();
+  }
   const config = COLLECTIONS[collection];
   const body: Record<string, string | boolean> = {
     [config.column]: assetPath,
@@ -183,6 +232,9 @@ export async function updateVisualContent(
   assetPath: string,
   metadata: VisualContentMetadata = {}
 ): Promise<VisualContentRecord | null> {
+  if (collection === "galeri" && metadata.show) {
+    await ensureHomepageGalleryCapacity(id);
+  }
   const config = COLLECTIONS[collection];
   const query = new URLSearchParams({
     id: `eq.${id}`,

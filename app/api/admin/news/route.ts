@@ -3,6 +3,7 @@ import { unstable_rethrow } from "next/navigation";
 import { getSignedInAdmin } from "@/lib/admin-auth";
 import {
   createNews,
+  HomepageNewsLimitError,
   listNews,
   validateNewsInput,
 } from "@/lib/news";
@@ -73,6 +74,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ news }, { status: 201 });
   } catch (error) {
     unstable_rethrow(error);
+    if (error instanceof HomepageNewsLimitError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     console.error("Could not create news.", error);
     return NextResponse.json(
       { error: "Berita belum dapat disimpan. Periksa konfigurasi Supabase." },

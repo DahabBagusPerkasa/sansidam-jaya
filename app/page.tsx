@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { NewsRecord } from "@/lib/news-types";
 import type { VisualContentRecord } from "@/lib/visual-content";
 import {
@@ -11,6 +11,9 @@ import {
   usePublicNews,
 } from "./berita/use-public-news";
 import { usePublicVisualContent } from "./use-public-visual-content";
+import { usePublicSocialMedia } from "./use-public-social-media";
+import { useSiteReady } from "./use-site-ready";
+import RemoteImage, { RemoteVideo } from "./remote-image";
 
 const navigation = [
   { label: "Beranda", id: "beranda" },
@@ -38,12 +41,39 @@ export default function Home() {
   } = usePublicVisualContent("galeri");
   const {
     items: heroImages,
+    isLoading: isLoadingHero,
     error: heroError,
   } = usePublicVisualContent("hero");
-  const visibleGalleryPhotos = galleryPhotos.filter((photo) => photo.show);
+  const {
+    items: socialMedia,
+    isLoading: isLoadingSocialMedia,
+    error: socialMediaError,
+  } = usePublicSocialMedia();
+  const visibleGalleryPhotos = useMemo(
+    () => galleryPhotos.filter((photo) => photo.show),
+    [galleryPhotos]
+  );
+  const homeMediaSources = useMemo(
+    () =>
+      [
+        ...heroImages.map((item) => item.mediaUrl),
+        ...publishedNews.slice(0, 3).map((item) => item.mediaUrl),
+        ...visibleGalleryPhotos.slice(0, 4).map((photo) => photo.mediaUrl),
+        ...socialMedia.map((item) => item.iconUrl),
+      ].filter((source): source is string => Boolean(source)),
+    [heroImages, publishedNews, socialMedia, visibleGalleryPhotos]
+  );
+  const markHomeMediaReady = useSiteReady(
+    isLoadingPublishedNews ||
+      isLoadingGallery ||
+      isLoadingHero ||
+      isLoadingSocialMedia,
+    homeMediaSources
+  );
   const [activeSlide, setActiveSlide] = useState(0);
   const [activeSection, setActiveSection] = useState("beranda");
   const [isScrolled, setIsScrolled] = useState(false);
+  const [currentYear, setCurrentYear] = useState<number | null>(null);
   const [selectedNews, setSelectedNews] = useState<NewsRecord | null>(null);
   const [selectedGalleryPhoto, setSelectedGalleryPhoto] =
     useState<VisualContentRecord | null>(null);
@@ -53,6 +83,14 @@ export default function Home() {
   const pointerStart = useRef<number | null>(null);
   const newsDialogRef = useRef<HTMLDialogElement | null>(null);
   const galleryDialogRef = useRef<HTMLDialogElement | null>(null);
+
+  useEffect(() => {
+    const timerId = window.setTimeout(
+      () => setCurrentYear(new Date().getFullYear()),
+      0
+    );
+    return () => window.clearTimeout(timerId);
+  }, []);
 
   useEffect(() => {
     if (!selectedNews) return;
@@ -86,7 +124,7 @@ export default function Home() {
     };
   }, [selectedGalleryPhoto]);
 
-  // HERO SLIDER AUTOPLAY
+  // Slider autoplay
   useEffect(() => {
     if (heroImages.length < 2) return;
     const interval = setInterval(() => {
@@ -98,7 +136,7 @@ export default function Home() {
     return () => clearInterval(interval);
   }, [heroImages.length]);
 
-  // NAVBAR ACTIVE SECTION
+  // Active navigation section
   useEffect(() => {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 50);
@@ -135,7 +173,7 @@ export default function Home() {
     };
   }, []);
 
-  // HERO SLIDER NAVIGATION
+  // Slider navigation
   const previousSlide = () => {
     if (heroImages.length < 2) return;
     setActiveSlide(
@@ -150,7 +188,7 @@ export default function Home() {
     setActiveSlide((current) => (current % heroImages.length + 1) % heroImages.length);
   };
 
-  // HERO SLIDER SWIPE
+  // Slider swipe
   const handlePointerDown = (event: React.PointerEvent<HTMLElement>) => {
     pointerStart.current = event.clientX;
   };
@@ -175,7 +213,7 @@ export default function Home() {
 
   return (
     <main>
-      {/* NAVBAR */}
+      {/* Navigasi */}
       <header className={`navbar ${isScrolled ? "navbar-scrolled" : ""}`}>
         <div className="container nav-container">
 
@@ -249,7 +287,7 @@ export default function Home() {
       </header>
 
 
-      {/* HERO SECTION */}
+      {/* Hero */}
       <section
         className="hero"
         id="beranda"
@@ -268,6 +306,10 @@ export default function Home() {
                 currentHeroSlide === index ? "active" : ""
               }`}
               draggable="false"
+              onLoad={() => markHomeMediaReady(image.mediaUrl)}
+              onError={
+                () => markHomeMediaReady(image.mediaUrl)
+              }
             />
           ))}
         </div>
@@ -335,7 +377,7 @@ export default function Home() {
       </section>
 
 
-      {/* PROFIL */}
+      {/* Profil */}
       <section className="profile-section section" id="profil">
         <div className="container profile-grid">
 
@@ -394,7 +436,7 @@ export default function Home() {
       </section>
 
 
-      {/* TUGAS DAN FUNGSI */}
+      {/* Tugas dan fungsi */}
       <section className="duties-section section" id="tugas">
         <div className="container duties-grid">
 
@@ -477,7 +519,7 @@ export default function Home() {
       </section>
 
 
-      {/* BERITA */}
+      {/* Berita */}
       <section className="news-section section" id="berita">
         <div className="container">
 
@@ -528,18 +570,22 @@ export default function Home() {
 
                 {item.mediaUrl ? (
                   isNewsVideo(item) ? (
-                    <video
+                    <RemoteVideo
                       src={item.mediaUrl}
                       muted
                       preload="metadata"
                       aria-label={`Video berita ${index + 1}`}
                       className="news-image"
+                      frameStyle={{ aspectRatio: "4 / 3" }}
+                      onReady={markHomeMediaReady}
                     />
                   ) : (
-                    <img
+                    <RemoteImage
                       src={item.mediaUrl}
                       alt={`Foto berita ${index + 1}`}
                       className="news-image"
+                      loading="eager"
+                      onReady={markHomeMediaReady}
                     />
                   )
                 ) : (
@@ -622,7 +668,7 @@ export default function Home() {
 
           {selectedNews.mediaUrl &&
             (isNewsVideo(selectedNews) ? (
-              <video
+              <RemoteVideo
                 src={selectedNews.mediaUrl}
                 controls
                 playsInline
@@ -630,7 +676,7 @@ export default function Home() {
                 aria-label={`Video berita: ${selectedNews.judul}`}
               />
             ) : (
-              <img
+              <RemoteImage
                 src={selectedNews.mediaUrl}
                 alt={`Foto lengkap: ${selectedNews.judul}`}
                 className="news-modal-image"
@@ -685,7 +731,7 @@ export default function Home() {
           >
             ×
           </button>
-          <img
+          <RemoteImage
             src={selectedGalleryPhoto.mediaUrl}
             alt={selectedGalleryPhoto.name || "Dokumentasi kegiatan Sansidam Jaya"}
             className="gallery-modal-image"
@@ -693,7 +739,7 @@ export default function Home() {
         </dialog>
       )}
 
-      {/* GALERI */}
+      {/* Galeri */}
       <section className="gallery-section section" id="galeri">
         <div className="container gallery-layout">
 
@@ -729,10 +775,12 @@ export default function Home() {
                 aria-label={`Perbesar ${photo.name || `dokumentasi kegiatan ${index + 1}`}`}
                 onClick={() => setSelectedGalleryPhoto(photo)}
               >
-                <img
+                <RemoteImage
                   src={photo.mediaUrl}
                   alt={photo.name || `Dokumentasi kegiatan ${index + 1}`}
                   className="gallery-image"
+                  loading="eager"
+                  onReady={markHomeMediaReady}
                 />
               </button>
             ))}
@@ -760,7 +808,7 @@ export default function Home() {
       </section>
 
 
-      {/* FOOTER */}
+      {/* Kontak */}
       <footer className="footer" id="kontak">
         <div className="container footer-grid">
 
@@ -826,43 +874,50 @@ export default function Home() {
 
             <h3>Media Sosial</h3>
 
-            <a
-              className="footer-social-link"
-              href="https://www.instagram.com/sansidamjy/"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Instagram Sansidam Jaya, @sansidamjy"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <rect
-                  x="3"
-                  y="3"
-                  width="18"
-                  height="18"
-                  rx="5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
+            {socialMedia.map((item) => (
+              <a
+                key={item.id}
+                className="footer-social-link"
+                href={item.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Media sosial Sansidam Jaya: ${item.link}`}
+              >
+                <RemoteImage
+                  src={item.iconUrl}
+                  alt=""
+                  className="footer-social-icon"
+                  loading="eager"
+                  frameStyle={{
+                    width: 22,
+                    height: 22,
+                    flex: "0 0 auto",
+                    background: "transparent",
+                  }}
+                  onReady={markHomeMediaReady}
                 />
-                <circle
-                  cx="12"
-                  cy="12"
-                  r="4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                />
-                <circle cx="17.5" cy="6.5" r="1" fill="currentColor" />
-              </svg>
-              @sansidamjy
-            </a>
+                <span>{new URL(item.link).hostname.replace(/^www\./, "")}</span>
+              </a>
+            ))}
+            {isLoadingSocialMedia && (
+              <span className="footer-data-message" role="status">
+                Memuat media sosial...
+              </span>
+            )}
+            {socialMediaError && !isLoadingSocialMedia && (
+              <span className="footer-data-message" role="alert">
+                Media sosial belum dapat dimuat.
+              </span>
+            )}
 
           </div>
 
         </div>
 
         <div className="footer-bottom">
-          <p>© 2026 Sansidam Jaya. Hak Cipta Dilindungi.</p>
+          <p>
+            © {currentYear ?? ""} Sansidam Jaya. Hak Cipta Dilindungi.
+          </p>
         </div>
 
       </footer>

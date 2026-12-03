@@ -5,6 +5,7 @@ import type { AdminRecord, AdminRole, AdminSessionRow } from "@/lib/admin-auth";
 import { ADMIN_SESSION_DAYS } from "@/lib/admin-auth-constants";
 import type { ActionPopupNotice } from "../action-popup";
 import styles from "./super-admin-dashboard.module.css";
+import { useSiteReady } from "../../use-site-ready";
 
 type ActiveTab = "tracking" | "users";
 type SessionFilter = "all" | "active" | "ended";
@@ -104,6 +105,7 @@ export default function SuperAdminDashboard({
   const [showPassword, setShowPassword] = useState(false);
   const [isSavingUser, setIsSavingUser] = useState(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
+  useSiteReady(isLoading);
 
   const loadSessions = useCallback(async () => {
     const response = await fetch("/api/super-admin/sessions", {
@@ -150,17 +152,22 @@ export default function SuperAdminDashboard({
       await Promise.all([loadSessions(), loadUsers()]);
       return true;
     } catch (error) {
-      setErrorMessage(
+      const message =
         error instanceof Error
           ? error.message
-          : "Terjadi kesalahan saat memuat data."
-      );
+          : "Terjadi kesalahan saat memuat data.";
+      setErrorMessage(message);
+      showPopup({
+        kind: "error",
+        title: "Data belum diperbarui",
+        message,
+      });
       return false;
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [loadSessions, loadUsers]);
+  }, [loadSessions, loadUsers, showPopup]);
 
   useEffect(() => {
     let active = true;
@@ -509,7 +516,7 @@ export default function SuperAdminDashboard({
           }
           disabled={isRefreshing || isLoading}
         >
-          {isRefreshing ? "Menyegarkan..." : "Muat ulang"}
+          {isRefreshing ? "Memuat..." : "Muat ulang"}
         </button>
       </div>
 

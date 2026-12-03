@@ -5,7 +5,7 @@
   color: #17251f;
 }
 
-/* HERO */
+/* Hero */
 .hero {
   position: relative;
   isolation: isolate;
@@ -51,7 +51,7 @@
   z-index: 1;
 }
 
-/* BACK LINK */
+/* Back link */
 .backLink {
   display: inline-flex;
   min-height: 40px;
@@ -101,7 +101,7 @@
   -webkit-mask-size: contain;
 }
 
-/* HERO TEXT */
+/* Hero text */
 .eyebrow {
   display: flex;
   align-items: center;
@@ -153,7 +153,7 @@
   line-height: 1.7;
 }
 
-/* TOTAL BERITA */
+/* News count */
 .newsTotal {
   display: inline-flex;
   align-items: center;
@@ -189,7 +189,7 @@
   font-size: 10px;
 }
 
-/* NEWS LIST */
+/* News list */
 .newsList {
   position: relative;
   display: grid;
@@ -231,7 +231,7 @@
   color: #fff;
 }
 
-/* NEWS CARD */
+/* News card */
 .newsCard {
   position: relative;
   min-width: 0;
@@ -386,7 +386,7 @@
   text-wrap: pretty;
 }
 
-/* TABLET */
+/* Tablet */
 @media (max-width: 1100px) {
   .newsList {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -404,7 +404,7 @@
   }
 }
 
-/* MOBILE */
+/* Mobile */
 @media (max-width: 650px) {
   .hero {
     padding: 22px 0 36px;
@@ -448,7 +448,7 @@
 
 }
 
-/* ACCESSIBILITY */
+/* Accessibility */
 @media (prefers-reduced-motion: reduce) {
   .liveDot {
     animation: none;
