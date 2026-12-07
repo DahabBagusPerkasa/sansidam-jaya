@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import type { NewsInput, NewsMedia, NewsRecord } from "@/lib/news-types";
 import { MAX_HOMEPAGE_NEWS } from "@/lib/content-limits";
+import { getMediaFileName, MAX_MEDIA_ASSETS } from "@/lib/media-assets";
 import RemoteImage, { RemoteVideo } from "../remote-image";
 import { useSiteReady } from "../use-site-ready";
 import type { ActionPopupNotice } from "./action-popup";
@@ -13,6 +14,7 @@ type EditorState = { mode: "create" } | { mode: "edit"; item: NewsRecord };
 
 const EMPTY_FORM: NewsForm = {
   konten: null,
+  mediaPaths: [],
   judul: "",
   tanggal_berita: "",
   isi: "",
@@ -31,9 +33,13 @@ function formatDate(value: string): string {
   }).format(date);
 }
 
-function isVideo(media: NewsMedia | NewsRecord): boolean {
-  const type = "contentType" in media ? media.contentType : null;
-  const mediaUrl = "mediaUrl" in media ? media.mediaUrl : media.url;
+function isVideo(media: {
+  contentType?: string;
+  mediaUrl?: string | null;
+  url?: string;
+}): boolean {
+  const type = media.contentType;
+  const mediaUrl = media.mediaUrl ?? media.url;
   return type === "video/mp4" || /\.mp4(?:$|\?)/i.test(mediaUrl || "");
 }
 
@@ -60,7 +66,7 @@ export default function NewsManager({
   const [loadError, setLoadError] = useState("");
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [form, setForm] = useState<NewsForm>(EMPTY_FORM);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [updatingVisibilityId, setUpdatingVisibilityId] = useState<number | null>(
@@ -149,13 +155,14 @@ export default function NewsManager({
   const openCreate = () => {
     setEditor({ mode: "create" });
     setForm({ ...EMPTY_FORM, tanggal_berita: new Date().toISOString().slice(0, 10) });
-    setSelectedFile(null);
+    setSelectedFiles([]);
   };
 
   const openEdit = (item: NewsRecord) => {
     setEditor({ mode: "edit", item });
     setForm({
       konten: item.konten,
+      mediaPaths: item.mediaPaths,
       judul: item.judul,
       tanggal_berita: item.tanggal_berita,
       isi: item.isi,
@@ -163,13 +170,13 @@ export default function NewsManager({
       badge: item.badge,
       show: item.show,
     });
-    setSelectedFile(null);
+    setSelectedFiles([]);
   };
 
   const closeEditor = () => {
     if (isSaving) return;
     setEditor(null);
-    setSelectedFile(null);
+    setSelectedFiles([]);
   };
 
   const saveNews = async (event: FormEvent<HTMLFormElement>) => {
@@ -178,17 +185,20 @@ export default function NewsManager({
 
     setIsSaving(true);
     try {
-      let konten = form.konten;
-      if (selectedFile) {
+      if (form.mediaPaths.length + selectedFiles.length > MAX_MEDIA_ASSETS) {
+        throw new Error(`Pilih maksimal ${MAX_MEDIA_ASSETS} file media.`);
+      }
+      const uploadedMedia: string[] = [];
+      for (const file of selectedFiles) {
         const upload = new FormData();
-        upload.set("file", selectedFile);
+        upload.set("file", file);
         const uploadResponse = await fetch("/api/admin/news/media", {
           method: "POST",
           body: upload,
         });
         if (uploadResponse.status === 401) {
           onSessionEnded();
-          return;
+          throw new Error("Sesi Anda telah berakhir. Silakan login kembali.");
         }
         const uploadResult = await readJson<{
           path?: string;
@@ -199,23 +209,25 @@ export default function NewsManager({
         if (!uploadResponse.ok || !uploadResult.path) {
           throw new Error(uploadResult.error || "Media belum dapat diunggah.");
         }
-        konten = uploadResult.path;
         if (uploadResult.url && uploadResult.contentType) {
           setMedia((current) => [
             {
               path: uploadResult.path!,
               url: uploadResult.url!,
               contentType: uploadResult.contentType!,
-              size: selectedFile.size,
+              size: file.size,
             },
             ...current.filter((item) => item.path !== uploadResult.path),
           ]);
         }
+        uploadedMedia.push(uploadResult.path);
       }
+      const mediaPaths = [...new Set([...form.mediaPaths, ...uploadedMedia])];
 
       const payload: NewsInput = {
         ...form,
-        konten: konten || null,
+        konten: mediaPaths[0] || null,
+        mediaPaths,
         badge: form.badge?.trim() || null,
       };
       const isEdit = editor.mode === "edit";
@@ -246,7 +258,7 @@ export default function NewsManager({
           : [result.news!, ...current]
       );
       setEditor(null);
-      setSelectedFile(null);
+      setSelectedFiles([]);
       showPopup({
         kind: "success",
         title: isEdit ? "Berita diperbarui" : "Berita ditambahkan",
@@ -332,6 +344,7 @@ export default function NewsManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           konten: item.konten,
+          mediaPaths: item.mediaPaths,
           judul: item.judul,
           tanggal_berita: item.tanggal_berita,
           isi: item.isi,
@@ -378,8 +391,9 @@ export default function NewsManager({
     }
   };
 
-  const currentMediaUnavailable =
-    form.konten && !media.some((item) => item.path === form.konten);
+  const currentMediaUnavailable = form.mediaPaths.some(
+    (path) => !media.some((item) => item.path === path)
+  );
   const visibleNewsCount = news.filter((item) => item.show).length;
   const homepageNews = sortedNews.filter((item) => item.show);
   const allNewsOnly = sortedNews.filter((item) => !item.show);
@@ -387,10 +401,10 @@ export default function NewsManager({
   const renderNewsCard = (item: NewsRecord) => (
     <article className={styles.card} key={item.id}>
       <div className={styles.preview}>
-        {item.mediaUrl ? (
-          isVideo(item) ? (
+        {item.mediaItems[0] ? (
+          isVideo(item.mediaItems[0]) ? (
             <RemoteVideo
-              src={item.mediaUrl}
+              src={item.mediaItems[0].url}
               muted
               preload="metadata"
               frameStyle={{ height: "100%" }}
@@ -398,7 +412,7 @@ export default function NewsManager({
             />
           ) : (
             <RemoteImage
-              src={item.mediaUrl}
+              src={item.mediaItems[0].url}
               alt=""
               loading="eager"
               frameStyle={{ height: "100%" }}
@@ -659,47 +673,53 @@ export default function NewsManager({
                 placeholder="Contoh: Terbaru"
               />
 
-              <label htmlFor="news-content">Media dari bucket</label>
+              <label htmlFor="news-content">
+                Media dari bucket (maksimal {MAX_MEDIA_ASSETS})
+              </label>
               <select
                 id="news-content"
-                value={form.konten || ""}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    konten: event.target.value || null,
-                  }))
-                }
+                multiple
+                value={form.mediaPaths}
+                onChange={(event) => {
+                  const mediaPaths = Array.from(
+                    event.currentTarget.selectedOptions,
+                    (option) => option.value
+                  );
+                  setForm((current) => ({ ...current, mediaPaths }));
+                }}
               >
-                <option value="">Tanpa media</option>
-                {currentMediaUnavailable && (
-                  <option value={form.konten || ""}>
-                    Media saat ini: {form.konten}
-                  </option>
-                )}
+                {currentMediaUnavailable &&
+                  form.mediaPaths
+                    .filter((path) => !media.some((item) => item.path === path))
+                    .map((path) => (
+                      <option value={path} key={path}>
+                        Media saat ini: {path}
+                      </option>
+                    ))}
                 {media.map((item) => (
                   <option value={item.path} key={item.path}>
-                    {item.path}
+                    {getMediaFileName(item.path)}
                   </option>
                 ))}
               </select>
               <span className={styles.hint}>
-                Pilih file yang sudah ada atau unggah image/jpeg, image/png,
-                image/webp, atau video/mp4 (maksimal 30 MB).
+                Pilih satu atau lebih file bucket, dan/atau unggah file baru. Bisa mencampur gambar dan MP4; setiap file maksimal 30 MB.
               </span>
               <input
                 className={styles.fileInput}
                 type="file"
                 accept="image/png,image/jpeg,video/mp4"
-                onChange={(event) =>
-                  setSelectedFile(event.target.files?.[0] || null)
-                }
+                multiple
+                onChange={(event) => {
+                  setSelectedFiles(Array.from(event.target.files || []));
+                }}
               />
-              {selectedFile && (
+              {selectedFiles.length > 0 && (
                 <div className={styles.selectedFile}>
-                  <span>{selectedFile.name}</span>
+                  <span>{selectedFiles.map((file) => file.name).join(", ")}</span>
                   <button
                     type="button"
-                    onClick={() => setSelectedFile(null)}
+                    onClick={() => setSelectedFiles([])}
                     aria-label="Batalkan file terpilih"
                   >
                     ×

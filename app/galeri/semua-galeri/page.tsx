@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePublicVisualContent } from "../../use-public-visual-content";
-import RemoteImage from "../../remote-image";
+import RemoteImage, { RemoteVideo } from "../../remote-image";
+import MediaCarousel from "../../media-carousel";
 import { useSiteReady } from "../../use-site-ready";
 import styles from "./semua-galeri.module.css";
 
@@ -25,6 +26,10 @@ function getImageLabel(path: string, label?: string | null): string {
 
 export default function SemuaGaleriPage() {
   const { items, isLoading, error } = usePublicVisualContent("galeri");
+  const mediaCount = items.reduce(
+    (total, item) => total + item.mediaItems.length,
+    0
+  );
   const mediaSources = useMemo(
     () => items.map((item) => item.mediaUrl),
     [items]
@@ -70,7 +75,7 @@ export default function SemuaGaleriPage() {
             Dokumentasi kegiatan dan aktivitas Sansidam Jaya.
           </p>
           <div className={styles.galleryTotal}>
-            <strong>{String(items.length).padStart(2, "0")}</strong>
+            <strong>{String(mediaCount).padStart(2, "0")}</strong>
             <span>
               <b>Total Foto</b>
               <small>Dokumentasi kegiatan Sansidam Jaya</small>
@@ -89,13 +94,23 @@ export default function SemuaGaleriPage() {
                 aria-label={`Perbesar foto: ${getImageLabel(item.assetPath, item.name)}`}
                 onClick={() => setSelectedPhoto(item)}
               />
-              <RemoteImage
-                src={item.mediaUrl}
-                alt=""
-                className={styles.galleryImage}
-                loading="eager"
-                onReady={markMediaReady}
-              />
+              {item.mediaItems[0]?.contentType === "video/mp4" ? (
+                <RemoteVideo
+                  src={item.mediaItems[0].url}
+                  muted
+                  preload="metadata"
+                  className={styles.galleryImage}
+                  onReady={markMediaReady}
+                />
+              ) : (
+                <RemoteImage
+                  src={item.mediaItems[0]?.url ?? item.mediaUrl}
+                  alt=""
+                  className={styles.galleryImage}
+                  loading="eager"
+                  onReady={markMediaReady}
+                />
+              )}
               <div className={styles.galleryContent}>
                 <time dateTime={item.created_at}>{formatCreatedAt(item.created_at)}</time>
                 <h2>{getImageLabel(item.assetPath, item.name)}</h2>
@@ -144,10 +159,9 @@ export default function SemuaGaleriPage() {
           >
             ×
           </button>
-          <RemoteImage
-            src={selectedPhoto.mediaUrl}
-            alt={getImageLabel(selectedPhoto.assetPath, selectedPhoto.name)}
-            className="gallery-modal-image"
+          <MediaCarousel
+            items={selectedPhoto.mediaItems}
+            label={`Galeri: ${getImageLabel(selectedPhoto.assetPath, selectedPhoto.name)}`}
           />
         </dialog>
       )}

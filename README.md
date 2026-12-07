@@ -81,7 +81,7 @@ Pada langkah awal login, nama dan password diperiksa di server terhadap tabel `p
 2. Masukkan nama dan password pengelola. Kode verifikasi 8 digit dikirim ke alamat email yang terdaftar.
 3. Masukkan kode sebelum masa berlakunya habis. Admin diarahkan ke `/admin`, Super-admin ke `/super-admin`.
 4. Gunakan navigasi bagian untuk mengelola pengaduan, berita, galeri, hero, dan media sosial. Super-admin juga memiliki menu akses dan riwayat sesi.
-5. Berita dan foto galeri yang dipilih untuk beranda memakai toggle pada formulir. Maksimum tiga berita dan empat foto galeri dapat dipilih; item lain tetap tampil di halaman semua-berita/semua-galeri.
+5. Berita dan galeri yang dipilih untuk beranda memakai toggle pada formulir. Maksimum tiga berita dan empat galeri dapat dipilih; item lain tetap tampil di halaman semua-berita/semua-galeri.
 6. Untuk keluar, gunakan tombol **Keluar** di area pengelola. Sesi juga berakhir otomatis sesuai masa sesi.
 
 ### Pengaturan Supabase yang wajib
@@ -117,7 +117,7 @@ Pada langkah awal login, nama dan password diperiksa di server terhadap tabel `p
   Jika log menyebut `gomail`/SMTP, periksa host, port, kredensial, sender, dan limit penyedia email. Jika log menyebut trigger, constraint, atau SQLSTATE, perbaiki objek database yang disebut sebelum mencoba OTP lagi.
 - Aktifkan RLS pada `public.user` serta buat tabel `public.admin_sessions` untuk sesi login 5 hari dan tracking login Super-admin. Maksimal dua browser/perangkat dapat aktif untuk satu akun; login dari perangkat ketiga ditolak sampai sesi lama berakhir atau ditutup oleh Super-admin. Sesi terikat pada cookie perangkat HttpOnly, bukan hanya cookie sesi. Endpoint aplikasi memakai service-role key yang hanya berada di server, jadi browser tidak perlu kebijakan baca. Jalankan SQL berikut di Supabase SQL Editor:
 
-  Catatan: pembaruan ini menonaktifkan sesi aktif lama yang belum memiliki identitas perangkat. Setelah menjalankan SQL, admin perlu login ulang. Cookie perangkat bertahan saat logout; jika cookie dihapus atau browser diganti, browser tersebut dihitung sebagai perangkat baru.
+  Catatan: pembaruan ini menonaktifkan sesi aktif lama yang belum memiliki identitas perangkat. Setelah menjalankan SQL, admin perlu login ulang. Satu browser/profile adalah satu perangkat; tab dalam browser yang sama berbagi sesi, sedangkan Chrome dan Edge dihitung terpisah. Cookie perangkat bertahan saat logout. Cookie sesi bertahan saat browser ditutup/restart dan berlaku 5 hari sejak login; logout manual atau kedaluwarsa mengakhiri sesi. Jika cookie dihapus atau profil browser diganti, browser tersebut dihitung sebagai perangkat baru. Browser tidak dapat mengidentifikasi laptop fisik lintas-browser secara andal.
 
   ```sql
   ALTER TABLE public."user" ENABLE ROW LEVEL SECURITY;
@@ -153,6 +153,33 @@ Pada langkah awal login, nama dan password diperiksa di server terhadap tabel `p
     ON public.admin_sessions (login_at DESC);
   CREATE INDEX IF NOT EXISTS admin_sessions_active_idx
     ON public.admin_sessions (is_active, expires_at);
+
+  UPDATE public.admin_sessions
+  SET is_active = false
+  WHERE is_active = true
+    AND expires_at <= now();
+
+  WITH ranked_active_devices AS (
+    SELECT id,
+           row_number() OVER (
+             PARTITION BY lower(user_email), device_id_hash
+             ORDER BY login_at DESC, id DESC
+           ) AS position
+    FROM public.admin_sessions
+    WHERE is_active = true
+      AND logout_at IS NULL
+      AND device_id_hash IS NOT NULL
+  )
+  UPDATE public.admin_sessions AS sessions
+  SET is_active = false,
+      logout_at = now()
+  FROM ranked_active_devices AS ranked
+  WHERE sessions.id = ranked.id
+    AND ranked.position > 1;
+
+  CREATE UNIQUE INDEX IF NOT EXISTS admin_sessions_one_active_session_per_device_idx
+    ON public.admin_sessions (lower(user_email), device_id_hash)
+    WHERE is_active = true AND logout_at IS NULL;
 
   CREATE OR REPLACE FUNCTION public.create_admin_session_for_device(
     p_id uuid,
@@ -239,7 +266,7 @@ Pada langkah awal login, nama dan password diperiksa di server terhadap tabel `p
 
 ## Berita
 
-Berita dikelola dari area admin dan super-admin menggunakan tabel `public.berita`. Kedua role dapat menambah, mengubah, dan menghapus berita. Semua baris ditampilkan di halaman Semua Berita; `show = true` juga menampilkan berita tersebut di beranda, sedangkan `show = false` berarti hanya tampil di halaman Semua Berita. `kategori` menjadi kategori berita yang dapat difilter di halaman Semua Berita, dan `badge` adalah label opsional seperti “Trending” atau “Hot”. Kolom `konten` menyimpan path objek media di bucket `konten-berita` (contoh `berita-1.jpg`), bukan isi file.
+Berita dikelola dari area admin dan super-admin menggunakan tabel `public.berita`. Kedua role dapat menambah, mengubah, dan menghapus berita. Semua baris ditampilkan di halaman Semua Berita; `show = true` juga menampilkan berita tersebut di beranda, sedangkan `show = false` berarti hanya tampil di halaman Semua Berita. `kategori` menjadi kategori berita yang dapat difilter di halaman Semua Berita, dan `badge` adalah label opsional seperti “Trending” atau “Hot”. Kolom `konten` menyimpan path objek media di bucket `konten-berita` (contoh `berita-1.jpg`), bukan isi file. Satu hingga 10 media dapat dipilih dari bucket dan/atau diunggah bersama; campuran gambar dan MP4 ditampilkan sebagai carousel saat berita dibuka. Untuk tetap kompatibel, satu media tetap disimpan sebagai path biasa dan beberapa media disimpan sebagai JSON array path pada kolom teks yang sama.
 
 Aktifkan RLS dan batasi akses tabel ke server aplikasi. Endpoint server menggunakan `SUPABASE_SERVICE_ROLE_KEY`; key tersebut harus tetap rahasia dan tidak memerlukan policy untuk `anon`/`authenticated`. Jalankan di SQL Editor:
 
@@ -267,7 +294,7 @@ Pastikan bucket `konten-berita` tetap **Public** agar media dapat ditampilkan di
 
 ## Galeri dan banner hero
 
-Admin dan Super-admin dapat mengelola foto galeri dan gambar slider hero dari area pengelola. Aplikasi menggunakan `public.galeri(id, konten, nama, show, created_at)` dan `public.hero(id, hero, created_at)`, dengan `id` auto-increment dan `created_at` default `now()`. Kolom `konten`/`hero` menyimpan path objek di bucket terkait. `nama` menjadi judul foto di halaman semua-galeri, sedangkan `show` menentukan apakah foto juga ditampilkan di beranda. Nilai `show=false` tetap terlihat di semua-galeri. Gambar publik diambil dari database; unggahan gambar melalui server aplikasi.
+Admin dan Super-admin dapat mengelola galeri dan media slider hero dari area pengelola. Aplikasi menggunakan `public.galeri(id, konten, nama, show, created_at)` dan `public.hero(id, hero, created_at)`, dengan `id` auto-increment dan `created_at` default `now()`. Kolom `konten`/`hero` menyimpan path objek di bucket terkait. `nama` menjadi judul galeri di halaman semua-galeri, sedangkan `show` menentukan apakah galeri juga ditampilkan di beranda. Nilai `show=false` tetap terlihat di semua-galeri. Satu sampai 10 media dapat dipilih dari bucket dan/atau penyimpanan. Galeri mendukung campuran gambar dan MP4; hero hanya mendukung gambar PNG dan JPEG. Path banyak media disimpan sebagai JSON array di kolom teks yang sama; format path tunggal yang lama tetap didukung, jadi tidak perlu perubahan skema tabel.
 
 Aktifkan RLS, cabut akses browser, dan beri hak ke `service_role`:
 
@@ -301,7 +328,7 @@ END
 $$;
 ```
 
-Pastikan bucket `konten-galeri` dan `hero` sudah dibuat sebagai **Public**, mengizinkan PNG, JPEG, dan WebP, dengan batas unggahan maksimal 30 MB. Bucket public membuat objek dapat dibaca pengunjung; upload tetap hanya dilakukan server dengan `SUPABASE_SERVICE_ROLE_KEY`. Tidak perlu membuka policy upload Storage untuk `anon`/`authenticated` atau mengaktifkan Realtime; halaman publik memeriksa perubahan berkala.
+Pastikan bucket `konten-galeri` dan `hero` sudah dibuat sebagai **Public**, dengan batas unggahan maksimal 30 MB. Bucket `konten-galeri` mengizinkan PNG, JPEG, WebP, dan MP4; bucket `hero` hanya mengizinkan PNG dan JPEG. Bucket public membuat objek dapat dibaca pengunjung; upload tetap hanya dilakukan server dengan `SUPABASE_SERVICE_ROLE_KEY`. Satu hingga 10 media bisa dipilih dari bucket dan/atau penyimpanan. Galeri mendukung campuran gambar/video dalam carousel; hero hanya gambar. Kolom `konten`/`hero` tetap kompatibel: path tunggal disimpan seperti sebelumnya, sedangkan beberapa path disimpan sebagai JSON array dalam kolom teks yang sama; tidak perlu mengubah tabel untuk format ini. Tidak perlu membuka policy upload Storage untuk `anon`/`authenticated` atau mengaktifkan Realtime; halaman publik memeriksa perubahan berkala.
 
 ## Media sosial
 

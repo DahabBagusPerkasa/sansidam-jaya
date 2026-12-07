@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { NewsMedia } from "@/lib/news-types";
 import type { SocialMediaRecord } from "@/lib/social-media";
+import { getMediaFileName } from "@/lib/media-assets";
 import RemoteImage from "../remote-image";
 import type { ActionPopupNotice } from "./action-popup";
 import styles from "./social-media-manager.module.css";
@@ -339,7 +340,7 @@ export default function SocialMediaManager({
               <select id="social-icon" value={iconPath} onChange={(event) => setIconPath(event.target.value)}>
                 <option value="">Pilih ikon...</option>
                 {iconUnavailable && <option value={iconPath}>Ikon saat ini: {iconPath}</option>}
-                {media.map((item) => <option key={item.path} value={item.path}>{item.path}</option>)}
+                {media.map((item) => <option key={item.path} value={item.path}>{getMediaFileName(item.path)}</option>)}
               </select>
               <span className={styles.hint}>Pilih ikon yang sudah ada atau unggah image/jpeg, image/png, atau image/webp (maksimal 30 MB).</span>
               <input

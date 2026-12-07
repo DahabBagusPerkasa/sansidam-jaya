@@ -12,6 +12,7 @@ import {
 } from "./berita/use-public-news";
 import { usePublicVisualContent } from "./use-public-visual-content";
 import { usePublicSocialMedia } from "./use-public-social-media";
+import MediaCarousel from "./media-carousel";
 import { useSiteReady } from "./use-site-ready";
 import RemoteImage, { RemoteVideo } from "./remote-image";
 
@@ -53,15 +54,22 @@ export default function Home() {
     () => galleryPhotos.filter((photo) => photo.show),
     [galleryPhotos]
   );
+  const heroSlides = useMemo(
+    () =>
+      heroImages.flatMap((item) =>
+        item.mediaItems.filter((media) => /\.(png|jpe?g)$/i.test(media.path))
+      ),
+    [heroImages]
+  );
   const homeMediaSources = useMemo(
     () =>
       [
-        ...heroImages.map((item) => item.mediaUrl),
+        ...heroSlides.map((item) => item.url),
         ...publishedNews.slice(0, 3).map((item) => item.mediaUrl),
         ...visibleGalleryPhotos.slice(0, 4).map((photo) => photo.mediaUrl),
         ...socialMedia.map((item) => item.iconUrl),
       ].filter((source): source is string => Boolean(source)),
-    [heroImages, publishedNews, socialMedia, visibleGalleryPhotos]
+    [heroSlides, publishedNews, socialMedia, visibleGalleryPhotos]
   );
   const markHomeMediaReady = useSiteReady(
     isLoadingPublishedNews ||
@@ -78,7 +86,7 @@ export default function Home() {
   const [selectedGalleryPhoto, setSelectedGalleryPhoto] =
     useState<VisualContentRecord | null>(null);
   const currentHeroSlide =
-    heroImages.length > 0 ? activeSlide % heroImages.length : 0;
+    heroSlides.length > 0 ? activeSlide % heroSlides.length : 0;
 
   const pointerStart = useRef<number | null>(null);
   const newsDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -126,15 +134,15 @@ export default function Home() {
 
   // Slider autoplay
   useEffect(() => {
-    if (heroImages.length < 2) return;
+    if (heroSlides.length < 2) return;
     const interval = setInterval(() => {
       setActiveSlide(
-        (current) => (current % heroImages.length + 1) % heroImages.length
+        (current) => (current % heroSlides.length + 1) % heroSlides.length
       );
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [heroImages.length]);
+  }, [heroSlides.length]);
 
   // Active navigation section
   useEffect(() => {
@@ -175,17 +183,17 @@ export default function Home() {
 
   // Slider navigation
   const previousSlide = () => {
-    if (heroImages.length < 2) return;
+    if (heroSlides.length < 2) return;
     setActiveSlide(
       (current) =>
-        (current % heroImages.length - 1 + heroImages.length) %
-        heroImages.length
+      (current % heroSlides.length - 1 + heroSlides.length) %
+      heroSlides.length
     );
   };
 
   const nextSlide = () => {
-    if (heroImages.length < 2) return;
-    setActiveSlide((current) => (current % heroImages.length + 1) % heroImages.length);
+    if (heroSlides.length < 2) return;
+    setActiveSlide((current) => (current % heroSlides.length + 1) % heroSlides.length);
   };
 
   // Slider swipe
@@ -297,19 +305,15 @@ export default function Home() {
       >
 
         <div className="hero-background">
-          {heroImages.map((image, index) => (
+          {heroSlides.map((media, index) => (
             <img
-              key={image.id}
-              src={image.mediaUrl}
+              key={`${media.url}-${index}`}
+              src={media.url}
               alt={`Banner Sansidam Jaya ${index + 1}`}
-              className={`hero-image ${
-                currentHeroSlide === index ? "active" : ""
-              }`}
+              className={`hero-image ${currentHeroSlide === index ? "active" : ""}`}
               draggable="false"
-              onLoad={() => markHomeMediaReady(image.mediaUrl)}
-              onError={
-                () => markHomeMediaReady(image.mediaUrl)
-              }
+              onLoad={() => markHomeMediaReady(media.url)}
+              onError={() => markHomeMediaReady(media.url)}
             />
           ))}
         </div>
@@ -354,9 +358,9 @@ export default function Home() {
             className="hero-indicator"
             onPointerDown={(event) => event.stopPropagation()}
           >
-            {heroImages.map((image, index) => (
+            {heroSlides.map((media, index) => (
               <button
-                key={image.id}
+                key={`${media.url}-${index}`}
                 type="button"
                 aria-label={`Tampilkan banner ${index + 1}`}
                 aria-current={currentHeroSlide === index}
@@ -666,22 +670,10 @@ export default function Home() {
             ×
           </button>
 
-          {selectedNews.mediaUrl &&
-            (isNewsVideo(selectedNews) ? (
-              <RemoteVideo
-                src={selectedNews.mediaUrl}
-                controls
-                playsInline
-                className="news-modal-image"
-                aria-label={`Video berita: ${selectedNews.judul}`}
-              />
-            ) : (
-              <RemoteImage
-                src={selectedNews.mediaUrl}
-                alt={`Foto lengkap: ${selectedNews.judul}`}
-                className="news-modal-image"
-              />
-            ))}
+          <MediaCarousel
+            items={selectedNews.mediaItems}
+            label={`Media berita: ${selectedNews.judul}`}
+          />
 
           <div className="news-modal-content">
             <time
@@ -731,10 +723,9 @@ export default function Home() {
           >
             ×
           </button>
-          <RemoteImage
-            src={selectedGalleryPhoto.mediaUrl}
-            alt={selectedGalleryPhoto.name || "Dokumentasi kegiatan Sansidam Jaya"}
-            className="gallery-modal-image"
+          <MediaCarousel
+            items={selectedGalleryPhoto.mediaItems}
+            label={selectedGalleryPhoto.name || "Dokumentasi kegiatan Sansidam Jaya"}
           />
         </dialog>
       )}
@@ -775,13 +766,23 @@ export default function Home() {
                 aria-label={`Perbesar ${photo.name || `dokumentasi kegiatan ${index + 1}`}`}
                 onClick={() => setSelectedGalleryPhoto(photo)}
               >
-                <RemoteImage
-                  src={photo.mediaUrl}
-                  alt={photo.name || `Dokumentasi kegiatan ${index + 1}`}
-                  className="gallery-image"
-                  loading="eager"
-                  onReady={markHomeMediaReady}
-                />
+                {photo.mediaItems[0]?.contentType === "video/mp4" ? (
+                  <RemoteVideo
+                    src={photo.mediaItems[0].url}
+                    muted
+                    preload="metadata"
+                    className="gallery-image"
+                    onReady={markHomeMediaReady}
+                  />
+                ) : (
+                  <RemoteImage
+                    src={photo.mediaItems[0]?.url ?? photo.mediaUrl}
+                    alt={photo.name || `Dokumentasi kegiatan ${index + 1}`}
+                    className="gallery-image"
+                    loading="eager"
+                    onReady={markHomeMediaReady}
+                  />
+                )}
               </button>
             ))}
             {isLoadingGallery && (

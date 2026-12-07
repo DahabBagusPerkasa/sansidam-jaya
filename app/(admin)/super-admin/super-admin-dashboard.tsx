@@ -579,7 +579,7 @@ export default function SuperAdminDashboard({
                     <th>Pengelola</th>
                     <th>Role</th>
                     <th>Status</th>
-                    <th>Masuk &amp; Perangkat</th>
+                    <th>Masuk &amp; Browser</th>
                     <th>Batas / Logout</th>
                     <th>Aksi</th>
                   </tr>

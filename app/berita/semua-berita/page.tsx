@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { NewsRecord } from "@/lib/news-types";
 import RemoteImage, { RemoteVideo } from "../../remote-image";
+import MediaCarousel from "../../media-carousel";
 import { useSiteReady } from "../../use-site-ready";
 import {
   formatNewsDate,
@@ -216,22 +217,10 @@ export default function SemuaBeritaPage() {
             >
               ×
             </button>
-            {selectedNews.mediaUrl &&
-              (isNewsVideo(selectedNews) ? (
-                <RemoteVideo
-                  src={selectedNews.mediaUrl}
-                  controls
-                  playsInline
-                  className="news-modal-image"
-                  aria-label={`Video berita: ${selectedNews.judul}`}
-                />
-              ) : (
-                <RemoteImage
-                  src={selectedNews.mediaUrl}
-                  alt={`Foto berita: ${selectedNews.judul}`}
-                  className="news-modal-image"
-                />
-              ))}
+            <MediaCarousel
+              items={selectedNews.mediaItems}
+              label={`Media berita: ${selectedNews.judul}`}
+            />
             <div className="news-modal-content">
               <div className={styles.modalMeta}>
                 <span className={styles.category}>{selectedNews.kategori}</span>

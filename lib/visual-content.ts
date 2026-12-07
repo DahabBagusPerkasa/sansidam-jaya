@@ -1,6 +1,12 @@
 import { supabaseServiceFetch } from "./admin-auth";
 import { getStorageObjectPath, getStoragePublicUrl } from "./storage-media";
 import { MAX_HOMEPAGE_GALLERY_ITEMS } from "./content-limits";
+import {
+  encodeMediaPaths,
+  getMediaContentType,
+  readStoredMediaPaths,
+  type MediaAsset,
+} from "./media-assets";
 export { MAX_HOMEPAGE_GALLERY_ITEMS } from "./content-limits";
 
 export type VisualCollection = "galeri" | "hero";
@@ -8,6 +14,8 @@ export type VisualCollection = "galeri" | "hero";
 export type VisualContentRecord = {
   id: number;
   assetPath: string;
+  assetPaths: string[];
+  mediaItems: MediaAsset[];
   mediaUrl: string;
   created_at: string;
   name: string | null;
@@ -22,7 +30,7 @@ export type VisualContentMetadata = {
 export class HomepageGalleryLimitError extends Error {
   constructor() {
     super(
-      `Maksimal ${MAX_HOMEPAGE_GALLERY_ITEMS} foto galeri dapat ditampilkan di beranda.`
+      `Maksimal ${MAX_HOMEPAGE_GALLERY_ITEMS} galeri dapat ditampilkan di beranda.`
     );
     this.name = "HomepageGalleryLimitError";
   }
@@ -56,7 +64,34 @@ export function getVisualAssetPath(
   if (!path) return null;
 
   const extension = path.split(".").pop()?.toLowerCase();
-  return extension && IMAGE_EXTENSIONS.has(extension) ? path : null;
+  if (!extension) return null;
+  if (collection === "hero") {
+    return ["png", "jpg", "jpeg"].includes(extension) ? path : null;
+  }
+  return IMAGE_EXTENSIONS.has(extension) || extension === "mp4" ? path : null;
+}
+
+export function getVisualAssetPaths(
+  value: string | null,
+  collection: VisualCollection
+): string[] {
+  return readStoredMediaPaths(value, (path) =>
+    typeof path === "string" ? getStoredVisualAssetPath(path, collection) : null
+  );
+}
+
+function getStoredVisualAssetPath(
+  value: string,
+  collection: VisualCollection
+): string | null {
+  const config = COLLECTIONS[collection];
+  const path = getStorageObjectPath(value, config.bucket);
+  if (!path) return null;
+  const extension = path.split(".").pop()?.toLowerCase();
+  return extension &&
+    (IMAGE_EXTENSIONS.has(extension) || extension === "mp4")
+    ? path
+    : null;
 }
 
 export function getVisualContentMetadata(
@@ -96,15 +131,25 @@ function toVisualContentRecord(
   collection: VisualCollection
 ): VisualContentRecord {
   const config = COLLECTIONS[collection];
-  const assetPath = row[config.column] as string;
-  const mediaUrl = getStoragePublicUrl(assetPath, config.bucket);
-  if (!mediaUrl) {
+  const assetPaths = getVisualAssetPaths(
+    row[config.column] as string,
+    collection
+  );
+  const mediaItems = assetPaths.flatMap((path) => {
+    const url = getStoragePublicUrl(path, config.bucket);
+    return url ? [{ path, url, contentType: getMediaContentType(path) }] : [];
+  });
+  const assetPath = assetPaths[0];
+  const mediaUrl = mediaItems[0]?.url;
+  if (!assetPath || !mediaUrl) {
     throw new Error(`Invalid ${collection} media path in Supabase.`);
   }
 
   return {
     id: row.id as number,
     assetPath,
+    assetPaths,
+    mediaItems,
     mediaUrl,
     created_at: row.created_at as string,
     name:
@@ -186,7 +231,7 @@ export async function listVisualContent(
 
 export async function createVisualContent(
   collection: VisualCollection,
-  assetPath: string,
+  assetPaths: string[],
   metadata: VisualContentMetadata = {}
 ): Promise<VisualContentRecord> {
   if (collection === "galeri" && metadata.show) {
@@ -194,7 +239,7 @@ export async function createVisualContent(
   }
   const config = COLLECTIONS[collection];
   const body: Record<string, string | boolean> = {
-    [config.column]: assetPath,
+    [config.column]: encodeMediaPaths(assetPaths) ?? "",
   };
   if (collection === "galeri") {
     body.nama = metadata.name ?? "";
@@ -229,7 +274,7 @@ export async function createVisualContent(
 export async function updateVisualContent(
   collection: VisualCollection,
   id: number,
-  assetPath: string,
+  assetPaths: string[],
   metadata: VisualContentMetadata = {}
 ): Promise<VisualContentRecord | null> {
   if (collection === "galeri" && metadata.show) {
@@ -241,7 +286,7 @@ export async function updateVisualContent(
     select: getSelectFields(collection),
   });
   const body: Record<string, string | boolean> = {
-    [config.column]: assetPath,
+    [config.column]: encodeMediaPaths(assetPaths) ?? "",
   };
   if (collection === "galeri") {
     body.nama = metadata.name ?? "";

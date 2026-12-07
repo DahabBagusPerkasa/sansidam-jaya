@@ -6,6 +6,7 @@ import {
   AdminDeviceLimitError,
   createAdminSession,
   getSupabaseAuthConfig,
+  getSignedInSession,
   lookupAdminByEmail,
   readChallengeToken,
   resolveAdminDeviceIdentity,
@@ -110,6 +111,27 @@ export async function POST(request: NextRequest) {
         { error: "Akses tidak lagi terdaftar. Silakan hubungi pengelola." },
         { status: 403 }
       );
+    }
+
+    const existingSession = await getSignedInSession();
+    if (
+      existingSession &&
+      existingSession.admin.email.toLowerCase() === records[0].email.toLowerCase() &&
+      existingSession.admin.role === records[0].role
+    ) {
+      const response = NextResponse.json({
+        redirectTo:
+          records[0].role === "super-admin" ? "/super-admin" : "/admin",
+        resumed: true,
+      });
+      response.cookies.set(ADMIN_CHALLENGE_COOKIE, "", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 0,
+      });
+      return response;
     }
 
     const device = resolveAdminDeviceIdentity(

@@ -438,6 +438,10 @@
   font-size: 13px;
 }
 
+.form select[multiple] {
+  min-height: 132px;
+}
+
 .form textarea {
   min-height: 120px;
   resize: vertical;

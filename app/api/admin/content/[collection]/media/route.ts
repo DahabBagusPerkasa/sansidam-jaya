@@ -18,6 +18,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
   webp: "image/webp",
+  mp4: "video/mp4",
 };
 
 function isSameOrigin(request: NextRequest): boolean {
@@ -161,7 +162,12 @@ export async function POST(
     const file = formData.get("file");
     if (!(file instanceof File) || file.size === 0) {
       return NextResponse.json(
-        { error: "Pilih file PNG, JPEG, atau WebP." },
+        {
+          error:
+            collection === "hero"
+              ? "Pilih gambar PNG atau JPEG."
+              : "Pilih gambar PNG, JPEG, WebP, atau video MP4.",
+        },
         { status: 400 }
       );
     }
@@ -174,9 +180,16 @@ export async function POST(
 
     const extension = file.name.split(".").pop()?.toLowerCase() || "";
     const expectedType = MIME_BY_EXTENSION[extension];
-    if (!expectedType || file.type !== expectedType) {
+    const allowedForCollection =
+      collection !== "hero" || ["png", "jpg", "jpeg"].includes(extension);
+    if (!expectedType || !allowedForCollection || file.type !== expectedType) {
       return NextResponse.json(
-        { error: "Format file harus PNG, JPEG, atau WebP." },
+        {
+          error:
+            collection === "hero"
+              ? "Format banner hero harus PNG atau JPEG."
+              : "Format file harus PNG, JPEG, WebP, atau MP4.",
+        },
         { status: 415 }
       );
     }

@@ -8,6 +8,7 @@ import {
   type FormEvent,
 } from "react";
 import type { NewsMedia } from "@/lib/news-types";
+import { getMediaFileName, MAX_MEDIA_ASSETS } from "@/lib/media-assets";
 import type {
   VisualCollection,
   VisualContentRecord,
@@ -15,24 +16,35 @@ import type {
 import { MAX_HOMEPAGE_GALLERY_ITEMS } from "@/lib/content-limits";
 import type { ActionPopupNotice } from "./action-popup";
 import styles from "./visual-content-manager.module.css";
-import RemoteImage from "../remote-image";
+import RemoteImage, { RemoteVideo } from "../remote-image";
 import { useSiteReady } from "../use-site-ready";
 
 type EditorState = "create" | { mode: "edit"; item: VisualContentRecord };
 
 const COLLECTION_LABELS: Record<
   VisualCollection,
-  { title: string; description: string; itemLabel: string }
+  {
+    title: string;
+    description: string;
+    itemLabel: string;
+    acceptedTypes: string;
+    mediaHint: string;
+  }
 > = {
   galeri: {
     title: "Galeri Kegiatan",
     description: "Kelola foto yang tampil di bagian galeri dan halaman semua galeri.",
-    itemLabel: "Foto galeri",
+    itemLabel: "Galeri",
+    acceptedTypes: "image/png,image/jpeg,image/webp,video/mp4",
+    mediaHint:
+      "Gambar dan MP4 bisa dicampur; setiap file maksimal 30 MB.",
   },
   hero: {
     title: "Banner Hero",
-    description: "Kelola gambar banner pada slider utama halaman beranda.",
+    description: "Kelola gambar PNG atau JPEG pada slider utama halaman beranda.",
     itemLabel: "Banner",
+    acceptedTypes: "image/png,image/jpeg",
+    mediaHint: "Hero hanya menerima gambar PNG atau JPEG (maksimal 30 MB).",
   },
 };
 
@@ -70,10 +82,10 @@ function CollectionManager({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [editor, setEditor] = useState<EditorState | null>(null);
-  const [assetPath, setAssetPath] = useState("");
+  const [assetPaths, setAssetPaths] = useState<string[]>([]);
   const [name, setName] = useState("");
   const [showOnHome, setShowOnHome] = useState(true);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [updatingVisibilityId, setUpdatingVisibilityId] = useState<number | null>(
@@ -149,24 +161,28 @@ function CollectionManager({
 
   const openCreate = () => {
     setEditor("create");
-    setAssetPath("");
+    setAssetPaths([]);
     setName("");
     setShowOnHome(false);
-    setSelectedFile(null);
+    setSelectedFiles([]);
   };
 
   const openEdit = (item: VisualContentRecord) => {
     setEditor({ mode: "edit", item });
-    setAssetPath(item.assetPath);
+    setAssetPaths(
+      collection === "hero"
+        ? item.assetPaths.filter((path) => /\.(png|jpe?g)$/i.test(path))
+        : item.assetPaths
+    );
     setName(item.name || "");
     setShowOnHome(item.show);
-    setSelectedFile(null);
+    setSelectedFiles([]);
   };
 
   const closeEditor = () => {
     if (isSaving) return;
     setEditor(null);
-    setSelectedFile(null);
+    setSelectedFiles([]);
   };
 
   const saveItem = async (event: FormEvent<HTMLFormElement>) => {
@@ -176,7 +192,7 @@ function CollectionManager({
     if (collection === "galeri" && !name.trim()) {
       showPopup({
         kind: "error",
-        title: "Nama foto diperlukan",
+        title: "Nama galeri diperlukan",
         message: "Masukkan nama yang akan ditampilkan di halaman semua-galeri.",
       });
       return;
@@ -184,19 +200,21 @@ function CollectionManager({
 
     setIsSaving(true);
     try {
-      let nextAssetPath = assetPath;
-      if (selectedFile) {
+      if (assetPaths.length + selectedFiles.length > MAX_MEDIA_ASSETS) {
+        throw new Error(`Pilih maksimal ${MAX_MEDIA_ASSETS} file media.`);
+      }
+      const uploadedPaths: string[] = [];
+      for (const file of selectedFiles) {
         const upload = new FormData();
-        upload.set("file", selectedFile);
+        upload.set("file", file);
         const uploadResponse = await fetch(mediaEndpoint, {
           method: "POST",
           body: upload,
         });
         if (uploadResponse.status === 401) {
           onSessionEnded();
-          return;
+          throw new Error("Sesi Anda telah berakhir. Silakan login kembali.");
         }
-
         const uploadResult = await readJson<{
           path?: string;
           url?: string | null;
@@ -204,29 +222,27 @@ function CollectionManager({
           error?: string;
         }>(uploadResponse);
         if (!uploadResponse.ok || !uploadResult.path) {
-          throw new Error(
-            uploadResult.error || "Media belum dapat diunggah."
-          );
+          throw new Error(uploadResult.error || "Media belum dapat diunggah.");
         }
-        const uploadedPath = uploadResult.path;
-        const uploadedUrl = uploadResult.url;
-        const uploadedContentType = uploadResult.contentType;
-        nextAssetPath = uploadedPath;
-        if (uploadedUrl && uploadedContentType) {
+        if (uploadResult.url && uploadResult.contentType) {
           setMedia((current) => [
             {
-              path: uploadedPath,
-              url: uploadedUrl,
-              contentType: uploadedContentType,
-              size: selectedFile.size,
+              path: uploadResult.path!,
+              url: uploadResult.url!,
+              contentType: uploadResult.contentType!,
+              size: file.size,
             },
-            ...current.filter((item) => item.path !== uploadedPath),
+            ...current.filter((item) => item.path !== uploadResult.path),
           ]);
         }
+        uploadedPaths.push(uploadResult.path);
       }
-
-      if (!nextAssetPath) {
-        throw new Error("Pilih gambar dari bucket atau unggah file terlebih dahulu.");
+      const nextAssetPaths = [...new Set([...assetPaths, ...uploadedPaths])];
+      if (nextAssetPaths.length === 0) {
+        throw new Error("Pilih media dari bucket atau unggah file terlebih dahulu.");
+      }
+      if (nextAssetPaths.length > MAX_MEDIA_ASSETS) {
+        throw new Error(`Pilih maksimal ${MAX_MEDIA_ASSETS} file media.`);
       }
 
       const isEdit = editor !== "create";
@@ -239,7 +255,7 @@ function CollectionManager({
         {
           method: isEdit ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ assetPath: nextAssetPath, ...metadata }),
+          body: JSON.stringify({ assetPaths: nextAssetPaths, ...metadata }),
         }
       );
       if (response.status === 401) {
@@ -264,7 +280,7 @@ function CollectionManager({
           : [savedItem, ...current]
       );
       setEditor(null);
-      setSelectedFile(null);
+      setSelectedFiles([]);
       showPopup({
         kind: "success",
         title: isEdit ? "Media diperbarui" : "Media ditambahkan",
@@ -341,7 +357,7 @@ function CollectionManager({
       showPopup({
         kind: "error",
         title: "Batas galeri beranda tercapai",
-        message: `Maksimal ${MAX_HOMEPAGE_GALLERY_ITEMS} foto dapat ditampilkan di beranda. Nonaktifkan foto lain terlebih dahulu.`,
+        message: `Maksimal ${MAX_HOMEPAGE_GALLERY_ITEMS} galeri dapat ditampilkan di beranda. Nonaktifkan galeri lain terlebih dahulu.`,
       });
       return;
     }
@@ -352,7 +368,7 @@ function CollectionManager({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          assetPath: item.assetPath,
+          assetPaths: item.assetPaths,
           name: item.name || "",
           show,
         }),
@@ -367,7 +383,7 @@ function CollectionManager({
         error?: string;
       }>(response);
       if (!response.ok || !result.item) {
-        throw new Error(result.error || "Status foto galeri belum diperbarui.");
+        throw new Error(result.error || "Status galeri belum diperbarui.");
       }
 
       setItems((current) =>
@@ -377,7 +393,7 @@ function CollectionManager({
       );
       showPopup({
         kind: "success",
-        title: show ? "Foto ditampilkan di beranda" : "Foto dipindahkan",
+        title: show ? "Galeri ditampilkan di beranda" : "Galeri dipindahkan",
         message: show
           ? `“${item.name || item.assetPath}” masuk ke bagian Beranda + Semua Galeri.`
           : `“${item.name || item.assetPath}” sekarang hanya tampil di Semua Galeri.`,
@@ -397,7 +413,7 @@ function CollectionManager({
   };
 
   const currentAssetUnavailable =
-    assetPath && !media.some((item) => item.path === assetPath);
+    assetPaths.some((path) => !media.some((item) => item.path === path));
   const visiblePhotoCount = items.filter((item) => item.show).length;
   const homepageGalleryLimitReached =
     visiblePhotoCount >= MAX_HOMEPAGE_GALLERY_ITEMS;
@@ -407,19 +423,29 @@ function CollectionManager({
   const renderCard = (item: VisualContentRecord, index: number) => (
     <article className={styles.card} key={item.id}>
       <div className={styles.preview}>
-        <RemoteImage
-          src={item.mediaUrl}
-          alt={`${config.itemLabel} ${index + 1}`}
-          loading="eager"
-          frameStyle={{ height: "100%" }}
-          onReady={markMediaReady}
-        />
+        {item.mediaItems[0]?.contentType === "video/mp4" ? (
+          <RemoteVideo
+            src={item.mediaItems[0].url}
+            muted
+            preload="metadata"
+            frameStyle={{ height: "100%" }}
+            onReady={markMediaReady}
+          />
+        ) : (
+          <RemoteImage
+            src={item.mediaItems[0]?.url ?? item.mediaUrl}
+            alt={`${config.itemLabel} ${index + 1}`}
+            loading="eager"
+            frameStyle={{ height: "100%" }}
+            onReady={markMediaReady}
+          />
+        )}
       </div>
       <div className={styles.cardBody}>
         <span className={styles.fileName}>
           {collection === "galeri"
             ? item.name || item.assetPath
-            : item.assetPath}
+            : getMediaFileName(item.assetPath)}
         </span>
         {collection === "galeri" && (
           <button
@@ -434,7 +460,7 @@ function CollectionManager({
             }
             title={
               !item.show && homepageGalleryLimitReached
-                ? `Maksimal ${MAX_HOMEPAGE_GALLERY_ITEMS} foto di beranda`
+                ? `Maksimal ${MAX_HOMEPAGE_GALLERY_ITEMS} galeri di beranda`
                 : undefined
             }
             disabled={
@@ -536,7 +562,7 @@ function CollectionManager({
                 <p>Ditampilkan di beranda dan halaman Semua Galeri.</p>
               </div>
               <span>
-                {homepageGalleryItems.length}/{MAX_HOMEPAGE_GALLERY_ITEMS} foto di beranda
+                {homepageGalleryItems.length}/{MAX_HOMEPAGE_GALLERY_ITEMS} galeri di beranda
               </span>
             </header>
             {homepageGalleryItems.length > 0 ? (
@@ -611,26 +637,40 @@ function CollectionManager({
             </header>
 
             <form className={styles.form} onSubmit={saveItem}>
-              <label htmlFor={`${collection}-asset`}>Gambar dari bucket</label>
+              <label htmlFor={`${collection}-asset`}>
+                Media dari bucket (maksimal {MAX_MEDIA_ASSETS})
+              </label>
               <select
                 id={`${collection}-asset`}
-                value={assetPath}
-                onChange={(event) => setAssetPath(event.target.value)}
+                multiple
+                value={assetPaths}
+                onChange={(event) =>
+                  setAssetPaths(
+                    Array.from(
+                      event.currentTarget.selectedOptions,
+                      (option) => option.value
+                    )
+                  )
+                }
               >
-                <option value="">Pilih gambar...</option>
-                {currentAssetUnavailable && (
-                  <option value={assetPath}>Media saat ini: {assetPath}</option>
-                )}
+                {currentAssetUnavailable &&
+                  assetPaths
+                    .filter((path) => !media.some((item) => item.path === path))
+                    .map((path) => (
+                      <option value={path} key={path}>
+                        Media saat ini: {path}
+                      </option>
+                    ))}
                 {media.map((item) => (
                   <option value={item.path} key={item.path}>
-                    {item.path}
+                    {getMediaFileName(item.path)}
                   </option>
                 ))}
               </select>
 
               {collection === "galeri" && (
                 <>
-                  <label htmlFor="galeri-name">Nama foto</label>
+                  <label htmlFor="galeri-name">Nama galeri</label>
                   <input
                     id="galeri-name"
                     type="text"
@@ -643,26 +683,23 @@ function CollectionManager({
               )}
 
               <span className={styles.hint}>
-                Pilih file yang sudah ada atau unggah{" "}
-                {collection === "galeri"
-                  ? "image/jpeg, image/png, image/webp, atau video/mp4"
-                  : "image/jpeg atau image/png"}{" "}
-                (maksimal 30 MB).
+                Pilih beberapa media bucket dan/atau unggah file baru. {config.mediaHint}
               </span>
               <input
                 className={styles.fileInput}
                 type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(event) =>
-                  setSelectedFile(event.target.files?.[0] || null)
-                }
+                accept={config.acceptedTypes}
+                multiple
+                onChange={(event) => {
+                  setSelectedFiles(Array.from(event.target.files || []));
+                }}
               />
-              {selectedFile && (
+              {selectedFiles.length > 0 && (
                 <div className={styles.selectedFile}>
-                  <span>{selectedFile.name}</span>
+                  <span>{selectedFiles.map((file) => file.name).join(", ")}</span>
                   <button
                     type="button"
-                    onClick={() => setSelectedFile(null)}
+                    onClick={() => setSelectedFiles([])}
                     aria-label="Batalkan file terpilih"
                   >
                     ×

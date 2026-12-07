@@ -2,11 +2,21 @@ import { supabaseServiceFetch } from "./admin-auth";
 import { getStorageObjectPath, getStoragePublicUrl } from "./storage-media";
 import type { NewsInput, NewsRecord } from "./news-types";
 import { MAX_HOMEPAGE_NEWS } from "./content-limits";
+import {
+  encodeMediaPaths,
+  getMediaContentType,
+  readStoredMediaPaths,
+  validateMediaPathList,
+} from "./media-assets";
 
 const NEWS_SELECT =
   "id,konten,judul,tanggal_berita,isi,kategori,badge,show,created_at";
 const NEWS_TABLE = "berita";
 export { MAX_HOMEPAGE_NEWS } from "./content-limits";
+type StoredNewsRecord = Omit<
+  NewsRecord,
+  "mediaUrl" | "mediaPaths" | "mediaItems"
+>;
 
 export class HomepageNewsLimitError extends Error {
   constructor() {
@@ -19,11 +29,17 @@ export function getNewsMediaPath(konten: string | null): string | null {
   return getStorageObjectPath(konten, "konten-berita");
 }
 
-export function getNewsMediaUrl(konten: string | null): string | null {
-  return getStoragePublicUrl(konten, "konten-berita");
+export function getNewsMediaPaths(konten: string | null): string[] {
+  return readStoredMediaPaths(konten, (path) =>
+    typeof path === "string" ? getNewsMediaPath(path) : null
+  );
 }
 
-function isNewsRecord(value: unknown): value is Omit<NewsRecord, "mediaUrl"> {
+export function getNewsMediaUrl(konten: string | null): string | null {
+  return getStoragePublicUrl(getNewsMediaPaths(konten)[0] ?? null, "konten-berita");
+}
+
+function isNewsRecord(value: unknown): value is StoredNewsRecord {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -50,8 +66,18 @@ function isNewsRecord(value: unknown): value is Omit<NewsRecord, "mediaUrl"> {
   );
 }
 
-function withMediaUrl(row: Omit<NewsRecord, "mediaUrl">): NewsRecord {
-  return { ...row, mediaUrl: getNewsMediaUrl(row.konten) };
+function withMediaUrl(row: StoredNewsRecord): NewsRecord {
+  const mediaPaths = getNewsMediaPaths(row.konten);
+  const mediaItems = mediaPaths.flatMap((path) => {
+    const url = getStoragePublicUrl(path, "konten-berita");
+    return url ? [{ path, url, contentType: getMediaContentType(path) }] : [];
+  });
+  return {
+    ...row,
+    mediaPaths,
+    mediaItems,
+    mediaUrl: mediaItems[0]?.url ?? null,
+  };
 }
 
 export async function listNews(options?: {
@@ -108,9 +134,20 @@ export function validateNewsInput(
     typeof record.kategori === "string" ? record.kategori.trim() : "";
   const badge =
     typeof record.badge === "string" ? record.badge.trim() || null : null;
-  const rawKonten =
-    typeof record.konten === "string" ? record.konten.trim() : "";
-  const konten = rawKonten ? getNewsMediaPath(rawKonten) : null;
+  const rawMediaPaths =
+    "mediaPaths" in record
+      ? record.mediaPaths
+      : typeof record.konten === "string" && record.konten.startsWith("[")
+        ? (() => {
+            try {
+              return JSON.parse(record.konten);
+            } catch {
+              return null;
+            }
+          })()
+        : typeof record.konten === "string" && record.konten.trim()
+          ? [record.konten.trim()]
+          : [];
 
   if (!judul || judul.length > 200) {
     return { ok: false, error: "Judul wajib diisi (maksimal 200 karakter)." };
@@ -132,10 +169,13 @@ export function validateNewsInput(
   if (badge && badge.length > 80) {
     return { ok: false, error: "Badge maksimal 80 karakter." };
   }
-  if (rawKonten && !konten) {
+  const validatedMedia = validateMediaPathList(rawMediaPaths, (path) =>
+    typeof path === "string" ? getNewsMediaPath(path) : null
+  );
+  if ("error" in validatedMedia) {
     return {
       ok: false,
-      error: "Media harus berupa file dari bucket konten-berita.",
+      error: validatedMedia.error,
     };
   }
   if (typeof record.show !== "boolean") {
@@ -145,7 +185,8 @@ export function validateNewsInput(
   return {
     ok: true,
     input: {
-      konten,
+      konten: encodeMediaPaths(validatedMedia.paths),
+      mediaPaths: validatedMedia.paths,
       judul,
       tanggal_berita: tanggalBerita,
       isi,
@@ -198,7 +239,15 @@ export async function createNews(input: NewsInput): Promise<NewsRecord> {
       "Content-Type": "application/json",
       Prefer: "return=representation",
     },
-    body: JSON.stringify(input),
+    body: JSON.stringify({
+      konten: encodeMediaPaths(input.mediaPaths),
+      judul: input.judul,
+      tanggal_berita: input.tanggal_berita,
+      isi: input.isi,
+      kategori: input.kategori,
+      badge: input.badge,
+      show: input.show,
+    }),
   });
   if (!response.ok) {
     const details = await response.text().catch(() => "");
@@ -230,7 +279,15 @@ export async function updateNews(
         "Content-Type": "application/json",
         Prefer: "return=representation",
       },
-      body: JSON.stringify(input),
+      body: JSON.stringify({
+        konten: encodeMediaPaths(input.mediaPaths),
+        judul: input.judul,
+        tanggal_berita: input.tanggal_berita,
+        isi: input.isi,
+        kategori: input.kategori,
+        badge: input.badge,
+        show: input.show,
+      }),
     }
   );
   if (!response.ok) {

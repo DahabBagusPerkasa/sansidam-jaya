@@ -75,7 +75,7 @@ type DeviceCookiePayload = {
 export class AdminDeviceLimitError extends Error {
   constructor() {
     super(
-      "Akun ini sudah aktif di maksimal dua perangkat. Logout dari salah satu perangkat atau minta Super-admin menutup sesi lama."
+      "Akun ini sudah aktif di maksimal dua browser/perangkat. Logout dari salah satu browser atau minta Super-admin menutup sesi lama."
     );
     this.name = "AdminDeviceLimitError";
   }

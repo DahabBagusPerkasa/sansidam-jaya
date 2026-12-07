@@ -9,6 +9,7 @@ import {
   HomepageGalleryLimitError,
   updateVisualContent,
 } from "@/lib/visual-content";
+import { validateMediaPathList } from "@/lib/media-assets";
 
 type RouteContext = {
   params: Promise<{ collection: string; id: string }>;
@@ -70,13 +71,18 @@ export async function PATCH(
       );
     }
 
-    const assetPath =
-      typeof body === "object" && body !== null && "assetPath" in body
-        ? getVisualAssetPath(body.assetPath, collection)
-        : null;
-    if (!assetPath) {
+    const rawAssetPaths =
+      typeof body === "object" && body !== null && "assetPaths" in body
+        ? body.assetPaths
+        : typeof body === "object" && body !== null && "assetPath" in body
+          ? [body.assetPath]
+          : null;
+    const assets = validateMediaPathList(rawAssetPaths, (path) =>
+      typeof path === "string" ? getVisualAssetPath(path, collection) : null
+    );
+    if ("error" in assets || assets.paths.length === 0) {
       return NextResponse.json(
-        { error: "Pilih gambar dari bucket yang sesuai." },
+        { error: "error" in assets ? assets.error : "Pilih media dari bucket yang sesuai." },
         { status: 400 }
       );
     }
@@ -84,7 +90,7 @@ export async function PATCH(
     const metadata = getVisualContentMetadata(body, collection);
     if (!metadata) {
       return NextResponse.json(
-        { error: "Isi nama foto dan pilih apakah foto tampil di beranda." },
+        { error: "Isi nama galeri dan pilih apakah galeri tampil di beranda." },
         { status: 400 }
       );
     }
@@ -92,7 +98,7 @@ export async function PATCH(
     const item = await updateVisualContent(
       collection,
       id,
-      assetPath,
+      assets.paths,
       metadata
     );
     if (!item) {

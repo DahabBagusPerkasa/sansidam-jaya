@@ -1429,8 +1429,8 @@ html {
 .gallery-modal {
   position: fixed;
   inset: 0;
-  width: fit-content;
-  max-width: calc(100% - 32px);
+  width: min(1000px, calc(100vw - 32px));
+  max-width: none;
   max-height: calc(100% - 32px);
   margin: auto;
   padding: 0;

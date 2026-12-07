@@ -384,6 +384,10 @@
   font-size: 12px;
 }
 
+.form select[multiple] {
+  min-height: 132px;
+}
+
 .form select:focus-visible,
 .form input:focus-visible,
 .form button:focus-visible {
