@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { unstable_rethrow } from "next/navigation";
-import { getSignedInAdmin } from "@/lib/admin-auth";
+import {
+  getSignedInAdmin,
+  supabaseServiceFetch,
+} from "@/lib/admin-auth";
 import { listComplaints } from "@/lib/complaints";
 
 const MAX_REPORT_LENGTH = 5000;
@@ -74,28 +77,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const supabaseUrl = process.env.SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !serviceRoleKey) {
-    console.error("Complaint submission is missing Supabase server configuration.");
-    return NextResponse.json(
-      { error: "Layanan pengaduan belum siap. Silakan coba lagi nanti." },
-      { status: 503 }
-    );
-  }
-
   try {
-    const projectUrl = new URL(supabaseUrl);
-    projectUrl.pathname = projectUrl.pathname.replace(/\/+$/, "");
-    projectUrl.search = "";
-    projectUrl.hash = "";
-    const baseUrl = projectUrl.toString().replace(/\/$/, "");
-
-    const response = await fetch(`${baseUrl}/rest/v1/pengaduan`, {
+    const response = await supabaseServiceFetch("pengaduan", {
       method: "POST",
       headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
         "Content-Type": "application/json",
         Prefer: "return=minimal",
       },
