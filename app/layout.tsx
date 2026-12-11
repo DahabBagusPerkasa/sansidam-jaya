@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import ComplaintWidget from "./complaint-widget";
 import AdminAccess from "./admin-access";
 import SiteLoader from "./site-loader";
+import "aos/dist/aos.css";
 import "./globals.css";
 
 const siteUrl =
@@ -51,7 +52,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id">
-      <body>
+      <body data-aos-duration="700" data-aos-easing="ease-out-cubic">
         <SiteLoader />
         {children}
         <AdminAccess />

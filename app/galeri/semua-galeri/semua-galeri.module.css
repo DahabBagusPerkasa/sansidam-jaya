@@ -237,14 +237,6 @@
   box-shadow: 0 14px 32px rgba(16, 44, 39, 0.11);
 }
 
-@supports (animation-timeline: view()) {
-  .galleryCard {
-    animation: gentle-reveal linear both;
-    animation-timeline: view();
-    animation-range: entry 0% entry 35%;
-  }
-}
-
 .galleryImage {
   display: block;
   width: 100%;

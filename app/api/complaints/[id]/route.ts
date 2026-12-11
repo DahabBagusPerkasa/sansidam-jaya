@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { unstable_rethrow } from "next/navigation";
 import { getSignedInAdmin } from "@/lib/admin-auth";
-import { updateComplaintTask } from "@/lib/complaints";
+import { deleteComplaint, updateComplaintTask } from "@/lib/complaints";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -78,6 +78,52 @@ export async function PATCH(
     console.error("Could not update complaint status.", error);
     return NextResponse.json(
       { error: "Status pengaduan belum dapat diperbarui." },
+      { status: 503 }
+    );
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  context: RouteContext
+) {
+  if (!isSameOrigin(request)) {
+    return NextResponse.json(
+      { error: "Permintaan tidak valid." },
+      { status: 403 }
+    );
+  }
+
+  const id = parseId((await context.params).id);
+  if (id === null) {
+    return NextResponse.json(
+      { error: "Pengaduan tidak ditemukan." },
+      { status: 404 }
+    );
+  }
+
+  try {
+    const admin = await getSignedInAdmin();
+    if (!admin) {
+      return NextResponse.json(
+        { error: "Sesi Anda telah berakhir. Silakan login kembali." },
+        { status: 401 }
+      );
+    }
+
+    const deleted = await deleteComplaint(id);
+    if (!deleted) {
+      return NextResponse.json(
+        { error: "Pengaduan tidak ditemukan." },
+        { status: 404 }
+      );
+    }
+    return NextResponse.json({ deleted: true });
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Could not delete complaint.", error);
+    return NextResponse.json(
+      { error: "Pengaduan belum dapat dihapus. Periksa konfigurasi Supabase." },
       { status: 503 }
     );
   }

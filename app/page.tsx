@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import type { NewsRecord } from "@/lib/news-types";
 import type { VisualContentRecord } from "@/lib/visual-content";
 import {
@@ -12,6 +13,7 @@ import {
 } from "./berita/use-public-news";
 import { usePublicVisualContent } from "./use-public-visual-content";
 import { usePublicSocialMedia } from "./use-public-social-media";
+import { useScrollAnimations } from "./use-scroll-animations";
 import MediaCarousel from "./media-carousel";
 import { useSiteReady } from "./use-site-ready";
 import RemoteImage, { RemoteVideo } from "./remote-image";
@@ -26,6 +28,8 @@ const navigation = [
 ];
 
 export default function Home() {
+  useScrollAnimations();
+
   const {
     news: publishedNews,
     isLoading: isLoadingPublishedNews,
@@ -78,7 +82,9 @@ export default function Home() {
       isLoadingSocialMedia,
     homeMediaSources
   );
+  const homepageNews = publishedNews.slice(0, 3);
   const [activeSlide, setActiveSlide] = useState(0);
+  const [activeNewsSlide, setActiveNewsSlide] = useState(0);
   const [activeSection, setActiveSection] = useState("beranda");
   const [isScrolled, setIsScrolled] = useState(false);
   const [currentYear, setCurrentYear] = useState<number | null>(null);
@@ -87,6 +93,8 @@ export default function Home() {
     useState<VisualContentRecord | null>(null);
   const currentHeroSlide =
     heroSlides.length > 0 ? activeSlide % heroSlides.length : 0;
+  const currentNewsSlide =
+    homepageNews.length > 0 ? activeNewsSlide % homepageNews.length : 0;
 
   const pointerStart = useRef<number | null>(null);
   const newsDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -143,6 +151,15 @@ export default function Home() {
 
     return () => clearInterval(interval);
   }, [heroSlides.length]);
+
+  useEffect(() => {
+    if (homepageNews.length < 2) return;
+    const interval = window.setInterval(() => {
+      setActiveNewsSlide((current) => (current + 1) % homepageNews.length);
+    }, 5000);
+
+    return () => window.clearInterval(interval);
+  }, [homepageNews.length]);
 
   // Active navigation section
   useEffect(() => {
@@ -318,7 +335,7 @@ export default function Home() {
           ))}
         </div>
 
-        <div className="container hero-content">
+        <div className="container hero-content" data-aos="fade-up">
 
           <span className="eyebrow">
             SELAMAT DATANG DI WEBSITE RESMI
@@ -385,7 +402,11 @@ export default function Home() {
       <section className="profile-section section" id="profil">
         <div className="container profile-grid">
 
-          <div className="profile-image-wrap">
+          <div
+            className="profile-image-wrap"
+            data-aos="fade-right"
+            data-aos-anchor-placement="center-bottom"
+          >
             <img
               src="/images/gedung.png"
               alt="Gedung Kodam Jaya"
@@ -393,7 +414,11 @@ export default function Home() {
             />
           </div>
 
-          <div className="profile-content">
+          <div
+            className="profile-content"
+            data-aos="fade-left"
+            data-aos-anchor-placement="center-bottom"
+          >
 
             <span className="section-line" />
             <span className="section-label">TENTANG KAMI</span>
@@ -419,7 +444,7 @@ export default function Home() {
 
           </div>
 
-          <div className="motto-card">
+          <div className="motto-card" data-aos="zoom-in">
             <span>MOTTO KODAM JAYA</span>
 
             <h3>
@@ -444,7 +469,7 @@ export default function Home() {
       <section className="duties-section section" id="tugas">
         <div className="container duties-grid">
 
-          <div className="duties-intro">
+          <div className="duties-intro" data-aos="fade-up">
 
             <span className="section-line" />
             <span className="section-label">
@@ -469,7 +494,7 @@ export default function Home() {
 
           </div>
 
-          <div className="duty-card">
+          <div className="duty-card" data-aos="zoom-in-up" data-aos-delay="100">
 
             <img
               src="/images/persandian-icon.png"
@@ -494,7 +519,7 @@ export default function Home() {
 
           </div>
 
-          <div className="duty-card">
+          <div className="duty-card" data-aos="zoom-in-up" data-aos-delay="200">
 
             <img
               src="/images/siber-icon.png"
@@ -527,7 +552,11 @@ export default function Home() {
       <section className="news-section section" id="berita">
         <div className="container">
 
-          <div className="section-heading">
+          <div
+            className="section-heading"
+            data-aos="fade-up"
+            data-aos-anchor-placement="center-bottom"
+          >
 
             <div>
               <span className="section-line" />
@@ -563,67 +592,91 @@ export default function Home() {
             aria-busy={isRefreshingPublishedNews}
           >
 
-            {publishedNews.slice(0, 3).map((item, index) => (
-              <article className="news-card" key={item.id}>
-                <button
-                  type="button"
-                  className="news-card-trigger"
-                  aria-label={`Buka berita: ${item.judul}`}
-                  onClick={() => setSelectedNews(item)}
-                />
+            <div
+              className="news-slider"
+              style={{ transform: `translateX(-${currentNewsSlide * 100}%)` }}
+            >
+              {homepageNews.map((item, index) => (
+                <article
+                  className="news-card"
+                  key={item.id}
+                  data-aos={index % 2 === 0 ? "fade-up" : "zoom-in-up"}
+                  data-aos-delay={index * 100}
+                >
+                  <button
+                    type="button"
+                    className="news-card-trigger"
+                    aria-label={`Buka berita: ${item.judul}`}
+                    onClick={() => setSelectedNews(item)}
+                  />
 
-                {item.mediaUrl ? (
-                  isNewsVideo(item) ? (
-                    <RemoteVideo
-                      src={item.mediaUrl}
-                      muted
-                      preload="metadata"
-                      aria-label={`Video berita ${index + 1}`}
-                      className="news-image"
-                      frameStyle={{ aspectRatio: "4 / 3" }}
-                      onReady={markHomeMediaReady}
-                    />
+                  {item.mediaUrl ? (
+                    isNewsVideo(item) ? (
+                      <RemoteVideo
+                        src={item.mediaUrl}
+                        muted
+                        preload="metadata"
+                        aria-label={`Video berita ${index + 1}`}
+                        className="news-image"
+                        frameStyle={{ aspectRatio: "4 / 3" }}
+                        onReady={markHomeMediaReady}
+                      />
+                    ) : (
+                      <RemoteImage
+                        src={item.mediaUrl}
+                        alt={`Foto berita ${index + 1}`}
+                        className="news-image"
+                        loading="eager"
+                        onReady={markHomeMediaReady}
+                      />
+                    )
                   ) : (
-                    <RemoteImage
-                      src={item.mediaUrl}
-                      alt={`Foto berita ${index + 1}`}
-                      className="news-image"
-                      loading="eager"
-                      onReady={markHomeMediaReady}
-                    />
-                  )
-                ) : (
-                  <div className="news-image news-image-placeholder">
-                    Tanpa media
+                    <div className="news-image news-image-placeholder">
+                      Tanpa media
+                    </div>
+                  )}
+
+                  <div className="news-content">
+                    <span className="news-date">
+                      {formatNewsDate(item.tanggal_berita)}
+                    </span>
+                    <div className="news-labels">
+                      <span className="news-category">{item.kategori}</span>
+                      {item.badge && (
+                        <span className="news-badge">{item.badge}</span>
+                      )}
+                    </div>
+
+                    <h3>{item.judul}</h3>
+
+                    <span className="news-card-arrow" aria-hidden="true">
+                      <Image
+                        src="/images/arrow-up-right.png"
+                        alt=""
+                        className="arrow-icon"
+                        width={16}
+                        height={16}
+                      />
+                    </span>
                   </div>
-                )}
+                </article>
+              ))}
+            </div>
 
-                <div className="news-content">
-
-                  <span className="news-date">
-                    {formatNewsDate(item.tanggal_berita)}
-                  </span>
-                  <div className="news-labels">
-                    <span className="news-category">{item.kategori}</span>
-                    {item.badge && (
-                      <span className="news-badge">{item.badge}</span>
-                    )}
-                  </div>
-
-                  <h3>{item.judul}</h3>
-
-                  <span className="news-card-arrow" aria-hidden="true">
-                    <img
-                      src="/images/arrow-up-right.png"
-                      alt=""
-                      className="arrow-icon"
-                    />
-                  </span>
-
-                </div>
-
-              </article>
-            ))}
+            {homepageNews.length > 1 && (
+              <div className="news-pagination" aria-label="Pilih berita">
+                {homepageNews.map((item, index) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-label={`Tampilkan berita ${index + 1}`}
+                    aria-current={currentNewsSlide === index}
+                    className={currentNewsSlide === index ? "active" : ""}
+                    onClick={() => setActiveNewsSlide(index)}
+                  />
+                ))}
+              </div>
+            )}
 
             {hasLoadedPublishedNews &&
               publishedNews.length === 0 && (
@@ -734,7 +787,7 @@ export default function Home() {
       <section className="gallery-section section" id="galeri">
         <div className="container gallery-layout">
 
-          <div className="gallery-intro">
+          <div className="gallery-intro" data-aos="fade-right">
 
             <span className="section-line" />
             <span className="section-label">DOKUMENTASI</span>
@@ -763,6 +816,8 @@ export default function Home() {
                 key={photo.id}
                 type="button"
                 className="gallery-image-trigger"
+                data-aos="zoom-in"
+                data-aos-delay={index * 80}
                 aria-label={`Perbesar ${photo.name || `dokumentasi kegiatan ${index + 1}`}`}
                 onClick={() => setSelectedGalleryPhoto(photo)}
               >

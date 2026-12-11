@@ -6,6 +6,7 @@ import { usePublicVisualContent } from "../../use-public-visual-content";
 import RemoteImage, { RemoteVideo } from "../../remote-image";
 import MediaCarousel from "../../media-carousel";
 import { useSiteReady } from "../../use-site-ready";
+import { useScrollAnimations } from "../../use-scroll-animations";
 import styles from "./semua-galeri.module.css";
 
 function formatCreatedAt(value: string): string {
@@ -25,6 +26,8 @@ function getImageLabel(path: string, label?: string | null): string {
 }
 
 export default function SemuaGaleriPage() {
+  useScrollAnimations();
+
   const { items, isLoading, error } = usePublicVisualContent("galeri");
   const mediaCount = items.reduce(
     (total, item) => total + item.mediaItems.length,
@@ -58,7 +61,11 @@ export default function SemuaGaleriPage() {
   return (
     <main className={styles.page}>
       <header className={styles.hero}>
-        <div className={`container ${styles.heroContent}`}>
+        <div
+          className={`container ${styles.heroContent}`}
+          data-aos="fade-up"
+          data-aos-anchor-placement="center-bottom"
+        >
           <Link href="/#galeri" className={styles.backLink}>
             <span className={styles.backIcon} aria-hidden="true">
               <span className={styles.backArrow} />
@@ -86,8 +93,13 @@ export default function SemuaGaleriPage() {
 
       <div className="container">
         <div className={styles.galleryGrid}>
-          {items.map((item) => (
-            <article className={styles.galleryCard} key={item.id}>
+          {items.map((item, index) => (
+            <article
+              className={styles.galleryCard}
+              key={item.id}
+              data-aos="zoom-in"
+              data-aos-delay={(index % 4) * 100}
+            >
               <button
                 type="button"
                 className={styles.cardTrigger}

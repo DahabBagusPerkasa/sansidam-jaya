@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { NewsRecord } from "@/lib/news-types";
 import RemoteImage, { RemoteVideo } from "../../remote-image";
 import MediaCarousel from "../../media-carousel";
 import { useSiteReady } from "../../use-site-ready";
+import { useScrollAnimations } from "../../use-scroll-animations";
 import {
   formatNewsDate,
   isNewsVideo,
@@ -16,6 +18,8 @@ import {
 import styles from "./semua-berita.module.css";
 
 export default function SemuaBeritaPage() {
+  useScrollAnimations();
+
   const {
     news,
     isLoading,
@@ -26,6 +30,7 @@ export default function SemuaBeritaPage() {
     dismissError,
   } = usePublicNews();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [selectedNews, setSelectedNews] = useState<NewsRecord | null>(null);
   const newsDialogRef = useRef<HTMLDialogElement | null>(null);
   const categories = [...new Set(news.map((item) => item.kategori.trim()).filter(Boolean))]
@@ -65,7 +70,11 @@ export default function SemuaBeritaPage() {
   return (
     <main className={styles.page}>
       <header className={styles.hero}>
-        <div className={`container ${styles.heroContent}`}>
+        <div
+          className={`container ${styles.heroContent}`}
+          data-aos="fade-up"
+          data-aos-anchor-placement="center-bottom"
+        >
           <Link href="/#berita" className={styles.backLink}>
             <span className={styles.backIcon} aria-hidden="true">
               <span className={styles.backArrow} />
@@ -93,34 +102,66 @@ export default function SemuaBeritaPage() {
 
       <div className="container">
         {categories.length > 0 && (
-          <nav className={styles.categoryFilters} aria-label="Filter berita berdasarkan kategori">
+          <div className={styles.categoryToolbar}>
             <button
               type="button"
-              className={selectedCategory === null ? styles.activeFilter : ""}
-              aria-pressed={selectedCategory === null}
-              onClick={() => setSelectedCategory(null)}
+              className={styles.filterToggle}
+              aria-expanded={isFilterOpen}
+              aria-controls="news-category-filters"
+              onClick={() => setIsFilterOpen((open) => !open)}
             >
-              Semua
+              <Image src="/images/filter.png" alt="" width={22} height={22} />
+              <span>Filter: {selectedCategory ?? "Semua"}</span>
+              <span className={styles.filterChevron} aria-hidden="true">
+                {isFilterOpen ? "−" : "+"}
+              </span>
             </button>
-            {categories.map((category) => (
+            <nav
+              id="news-category-filters"
+              className={`${styles.categoryFilters} ${
+                isFilterOpen ? styles.categoryFiltersOpen : ""
+              }`}
+              aria-label="Filter berita berdasarkan kategori"
+            >
               <button
                 type="button"
-                key={category}
-                className={selectedCategory === category ? styles.activeFilter : ""}
-                aria-pressed={selectedCategory === category}
-                onClick={() => setSelectedCategory(category)}
+                className={selectedCategory === null ? styles.activeFilter : ""}
+                aria-pressed={selectedCategory === null}
+                onClick={() => {
+                  setSelectedCategory(null);
+                  setIsFilterOpen(false);
+                }}
               >
-                {category}
+                Semua
               </button>
-            ))}
-          </nav>
+              {categories.map((category) => (
+                <button
+                  type="button"
+                  key={category}
+                  className={selectedCategory === category ? styles.activeFilter : ""}
+                  aria-pressed={selectedCategory === category}
+                  onClick={() => {
+                    setSelectedCategory(category);
+                    setIsFilterOpen(false);
+                  }}
+                >
+                  {category}
+                </button>
+              ))}
+            </nav>
+          </div>
         )}
         <div
           className={styles.newsList}
           aria-busy={isRefreshing}
         >
-          {filteredNews.map((item) => (
-            <article className={styles.newsCard} key={item.id}>
+          {filteredNews.map((item, index) => (
+            <article
+              className={styles.newsCard}
+              key={item.id}
+              data-aos={index % 2 === 0 ? "fade-up" : "zoom-in-up"}
+              data-aos-delay={(index % 3) * 100}
+            >
               <button
                 type="button"
                 className={styles.cardTrigger}

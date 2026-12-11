@@ -87,3 +87,43 @@ export async function updateComplaintTask(
 
   return toComplaintRecord(rows[0]);
 }
+
+export async function deleteComplaint(id: number): Promise<boolean> {
+  const query = new URLSearchParams({
+    id: `eq.${id}`,
+    select: "id",
+  });
+  const response = await supabaseServiceFetch(
+    `pengaduan?${query.toString()}`,
+    {
+      method: "DELETE",
+      headers: { Prefer: "return=representation" },
+    }
+  );
+
+  if (!response.ok) {
+    const details = await response.text().catch(() => "");
+    throw new Error(
+      `Could not delete public.pengaduan (HTTP ${response.status})${details ? `: ${details}` : ""}`
+    );
+  }
+
+  const rows: unknown = await response.json();
+  if (!Array.isArray(rows)) {
+    throw new Error("Supabase returned invalid data after deleting pengaduan.");
+  }
+  if (rows.length === 0) return false;
+
+  const deletedRow = rows[0];
+  if (
+    rows.length !== 1 ||
+    typeof deletedRow !== "object" ||
+    deletedRow === null ||
+    !("id" in deletedRow) ||
+    deletedRow.id !== id
+  ) {
+    throw new Error("Supabase returned invalid data after deleting pengaduan.");
+  }
+
+  return true;
+}

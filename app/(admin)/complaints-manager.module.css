@@ -35,7 +35,8 @@
 .refreshButton,
 .filters button,
 .markReadButton,
-.markUnreadButton {
+.markUnreadButton,
+.deleteButton {
   min-height: 38px;
   padding: 8px 14px;
   border: 1px solid #d5ded6;
@@ -57,7 +58,8 @@
 
 .refreshButton:disabled,
 .markReadButton:disabled,
-.markUnreadButton:disabled {
+.markUnreadButton:disabled,
+.deleteButton:disabled {
   cursor: wait;
   opacity: 0.6;
 }
@@ -163,6 +165,12 @@
   gap: 12px;
 }
 
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .cardMeta {
   display: flex;
   flex-wrap: wrap;
@@ -218,6 +226,16 @@
   background: #f5f8f5;
 }
 
+.deleteButton {
+  border-color: #ecc2bc;
+  color: #a43d32;
+}
+
+.deleteButton:hover:not(:disabled) {
+  border-color: #d9948b;
+  background: #fdf0ee;
+}
+
 .report {
   margin-top: 14px;
   color: #34493e;
@@ -244,7 +262,8 @@
 .refreshButton:focus-visible,
 .loadError button:focus-visible,
 .markReadButton:focus-visible,
-.markUnreadButton:focus-visible {
+.markUnreadButton:focus-visible,
+.deleteButton:focus-visible {
   outline: 3px solid #d9bf7c;
   outline-offset: 2px;
 }
@@ -278,7 +297,11 @@
     padding: 14px;
   }
 
-  .cardHeader > button {
+  .cardActions {
+    width: 100%;
+  }
+
+  .cardActions button {
     width: 100%;
   }
 }

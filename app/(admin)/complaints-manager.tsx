@@ -25,6 +25,7 @@ export default function ComplaintsManager({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   useSiteReady(isLoading);
 
   const loadComplaints = useCallback(async () => {
@@ -133,6 +134,58 @@ export default function ComplaintsManager({
     }
   };
 
+  const deleteComplaint = async (complaint: ComplaintRecord) => {
+    setDeletingId(complaint.id);
+
+    try {
+      const response = await fetch(`/api/complaints/${complaint.id}`, {
+        method: "DELETE",
+      });
+      if (response.status === 401) {
+        onSessionEnded();
+        return;
+      }
+
+      const result = await readJson<{ deleted?: boolean; error?: string }>(
+        response
+      );
+      if (!response.ok || !result.deleted) {
+        throw new Error(result.error || "Pengaduan belum dapat dihapus.");
+      }
+
+      setComplaints((current) =>
+        current.filter((item) => item.id !== complaint.id)
+      );
+      showPopup({
+        kind: "success",
+        title: "Pengaduan dihapus",
+        message: `Pengaduan #${complaint.id} berhasil dihapus.`,
+      });
+    } catch (error) {
+      showPopup({
+        kind: "error",
+        title: "Pengaduan belum dihapus",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Terjadi kesalahan saat menghapus pengaduan.",
+      });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const confirmDelete = (complaint: ComplaintRecord) => {
+    showPopup({
+      kind: "confirm",
+      title: "Hapus pengaduan ini?",
+      message: `Pengaduan #${complaint.id} akan dihapus permanen. Tindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: "Hapus pengaduan",
+      icon: "trash",
+      onConfirm: () => void deleteComplaint(complaint),
+    });
+  };
+
   const unreadCount = complaints.filter((item) => !item.task).length;
   const readCount = complaints.length - unreadCount;
   const filteredComplaints = complaints.filter((item) => {
@@ -224,20 +277,37 @@ export default function ComplaintsManager({
                 </span>
                 <span className={styles.complaintId}>Laporan #{complaint.id}</span>
               </div>
-              <button
-                type="button"
-                className={
-                  complaint.task ? styles.markUnreadButton : styles.markReadButton
-                }
-                onClick={() => void updateTask(complaint)}
-                disabled={updatingId === complaint.id}
-              >
-                {updatingId === complaint.id
-                  ? "Menyimpan..."
-                  : complaint.task
-                    ? "Tandai belum dibaca"
-                    : "Tandai sudah dibaca"}
-              </button>
+              <div className={styles.cardActions}>
+                <button
+                  type="button"
+                  className={
+                    complaint.task
+                      ? styles.markUnreadButton
+                      : styles.markReadButton
+                  }
+                  onClick={() => void updateTask(complaint)}
+                  disabled={
+                    updatingId === complaint.id || deletingId === complaint.id
+                  }
+                >
+                  {updatingId === complaint.id
+                    ? "Menyimpan..."
+                    : complaint.task
+                      ? "Tandai belum dibaca"
+                      : "Tandai sudah dibaca"}
+                </button>
+                <button
+                  type="button"
+                  className={styles.deleteButton}
+                  onClick={() => confirmDelete(complaint)}
+                  disabled={
+                    deletingId === complaint.id || updatingId === complaint.id
+                  }
+                  aria-label={`Hapus pengaduan #${complaint.id}`}
+                >
+                  {deletingId === complaint.id ? "Menghapus..." : "Hapus"}
+                </button>
+              </div>
             </header>
             <p className={styles.report}>{complaint.laporan}</p>
           </article>

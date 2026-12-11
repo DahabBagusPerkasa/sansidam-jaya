@@ -1,6 +1,6 @@
 .page {
   min-height: 100vh;
-  overflow: hidden;
+  overflow-x: clip;
   background: #f6f7f5;
   color: #17251f;
 }
@@ -204,11 +204,18 @@
   pointer-events: none;
 }
 
+.categoryToolbar {
+  margin-top: 30px;
+}
+
+.filterToggle {
+  display: none;
+}
+
 .categoryFilters {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding-top: 30px;
 }
 
 .categoryFilters button {
@@ -266,14 +273,6 @@
   transform: translateY(-5px);
   border-color: rgba(214, 174, 96, 0.55);
   box-shadow: 0 14px 32px rgba(16, 44, 39, 0.11);
-}
-
-@supports (animation-timeline: view()) {
-  .newsCard {
-    animation: gentle-reveal linear both;
-    animation-timeline: view();
-    animation-range: entry 0% entry 35%;
-  }
 }
 
 .newsImage {
@@ -427,11 +426,96 @@
     margin-top: 24px;
   }
 
+  .categoryToolbar {
+    position: sticky;
+    top: 10px;
+    z-index: 5;
+    margin-top: 20px;
+    padding: 8px;
+    border: 1px solid rgba(223, 230, 223, 0.9);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.94);
+    box-shadow: 0 8px 24px rgba(16, 44, 39, 0.1);
+    backdrop-filter: blur(12px);
+  }
+
+  .filterToggle {
+    display: flex;
+    width: 100%;
+    min-height: 42px;
+    align-items: center;
+    gap: 10px;
+    padding: 0 8px;
+    border: 0;
+    background: transparent;
+    color: #174b3d;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    text-align: left;
+  }
+
+  .filterToggle img {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 auto;
+    object-fit: contain;
+  }
+
+  .filterChevron {
+    margin-left: auto;
+    color: #80601e;
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1;
+  }
+
   .newsList {
     grid-template-columns: 1fr;
     gap: 20px;
     padding-top: 30px;
     padding-bottom: 55px;
+  }
+
+  .categoryFilters {
+    position: relative;
+    display: flex;
+    max-height: 0;
+    flex-wrap: nowrap;
+    gap: 8px;
+    overflow: hidden;
+    padding: 0 10px;
+    margin-top: 0;
+    border: 0 solid #e4e9e3;
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 12px 28px rgba(16, 44, 39, 0.13);
+    opacity: 0;
+    transform: translateY(-6px);
+    visibility: hidden;
+    transition:
+      max-height 240ms ease,
+      margin-top 180ms ease,
+      opacity 180ms ease,
+      padding 240ms ease,
+      transform 180ms ease,
+      visibility 180ms ease;
+  }
+
+  .categoryFiltersOpen {
+    max-height: 72px;
+    padding: 10px;
+    margin-top: 8px;
+    border-width: 1px;
+    opacity: 1;
+    transform: translateY(0);
+    visibility: visible;
+  }
+
+  .categoryFilters button {
+    flex: 0 0 auto;
+    min-height: 34px;
   }
 
   .newsImage {
